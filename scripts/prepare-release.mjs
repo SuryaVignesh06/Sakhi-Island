@@ -61,6 +61,9 @@ for (const [name, id, files] of [
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(path.join(source, file), target);
   }
+  if (name === 'moonshine') {
+    fs.copyFileSync(path.join(root, 'docs/third-party/moonshine-MIT.txt'), path.join(server, 'models/moonshine/LICENSE.txt'));
+  }
   if (name === 'kokoro') {
     for (const file of kokoroVariants.filter(file => file !== kokoroWeights)) {
       fs.rmSync(path.join(server, 'models', name, file), { force: true });

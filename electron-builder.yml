@@ -46,7 +46,7 @@ linux:
   category: Utility
   synopsis: Desktop AI assistant
   maintainer: Sakhi maintainers <surya@users.noreply.github.com>
-  artifactName: Sakhi-${version}-linux-${arch}.${ext}
+  artifactName: Sakhi-${version}-linux-x64.${ext}
 nsis:
   oneClick: false
   perMachine: false

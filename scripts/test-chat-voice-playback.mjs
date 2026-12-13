@@ -34,8 +34,8 @@ try {
     const file = page.getByRole('option', { name: /Project-Report-2026/ });
     await file.waitFor();
     assert.equal(await file.locator('svg').count(), 1);
-    for (const surface of [page.locator('.spotlight-bar-pill'), page.getByRole('listbox')]) {
-      assert.match(await surface.evaluate(node => getComputedStyle(node).backdropFilter), /blur\(/);
+    for (const surface of [page.locator('.spotlight-bar-pill'), page.locator('.spotlight-results-frame')]) {
+      assert.equal(await surface.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(0, 0, 0)');
     }
     assert.equal(await page.getByRole('option', { name: 'Google Chrome' }).evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
     await search.press('ArrowDown');

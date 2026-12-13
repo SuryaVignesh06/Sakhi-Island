@@ -160,6 +160,7 @@ function npm(args, cwd, extraEnv = {}) {
   return spawn(isWin ? 'npm.cmd' : 'npm', args, {
     cwd,
     shell: isWin,
+    detached: !isWin,
     env: { ...process.env, ...extraEnv },
   });
 }
@@ -245,6 +246,7 @@ function startBackend() {
     log('starting backend (compiled)');
     return track('server', spawn(process.execPath, [built], {
       cwd: app.isPackaged ? path.join(app.getPath('userData'), 'backend') : SERVER_DIR,
+      detached: !isWin,
       // ELECTRON_RUN_AS_NODE makes the bundled Electron binary behave as plain
       // Node, so a packaged app needs no separate Node install.
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PORT: String(BACKEND_PORT), SAKHI_DESKTOP_TOKEN: DESKTOP_SESSION_TOKEN },
@@ -305,6 +307,7 @@ function startPythonAgent() {
     cwd: path.join(ROOT, 'Mark-XXXIX-OR'),
     env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
     shell: isWin,
+    detached: !isWin,
   }));
 }
 
@@ -6347,15 +6350,16 @@ function stopChildren() {
   try { tray?.destroy?.(); tray = null; } catch { }
 
   for (const { name, child } of children) {
-    if (!child || child.exitCode !== null) continue;
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null) continue;
     try {
       if (isWin) {
         spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
       } else {
+        // Tracked Unix children lead their own process groups.
         process.kill(-child.pid, 'SIGTERM');
       }
     } catch (e) {
-      log(`could not stop ${name}: ${e.message}`);
+      if (e.code !== 'ESRCH') log(`could not stop ${name}: ${e.message}`);
     }
   }
   children.length = 0;

@@ -34,7 +34,31 @@ try {
   if (!healthy) throw new Error('Packaged backend did not become healthy.');
   const privateResponse = await fetch('http://127.0.0.1:3107/api/conversations', { signal: AbortSignal.timeout(5000) });
   if (privateResponse.status !== 401) throw new Error(`Unexpected status for unauthenticated conversations: ${privateResponse.status}`);
-  console.log('Packaged app smoke test passed.');
+  console.log('Packaged app started and rejected unauthenticated API access.');
+
+  const wakeSample = fs.readFileSync(path.join(root, 'apk', 'qa-wake.wav'));
+  let pcm = null;
+  for (let offset = 12; offset + 8 <= wakeSample.length;) {
+    const size = wakeSample.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    if (wakeSample.toString('ascii', offset, offset + 4) === 'data') {
+      pcm = Array.from({ length: size / 2 }, (_, i) => wakeSample.readInt16LE(start + i * 2) / 32768);
+      break;
+    }
+    offset = start + size + size % 2;
+  }
+  if (!pcm?.length) throw new Error('The wake-word fixture has no audio.');
+  const transcription = await page.evaluate(async samples => {
+    const response = await fetch(`${window.__SAKHI_API_BASE__}/api/stt?engine=moonshine&purpose=wake`, {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+      body: Float32Array.from(samples), signal: AbortSignal.timeout(45000),
+    });
+    return { status: response.status, ...await response.json() };
+  }, pcm);
+  if (transcription.status !== 200 || transcription.engine !== 'moonshine' || !/\bsakhi\b/i.test(transcription.text)) {
+    throw new Error(`Packaged offline wake transcription failed: ${JSON.stringify(transcription)}`);
+  }
+  console.log('Packaged offline speech recognition heard “Sakhi”.');
 } finally {
   const timer = setTimeout(() => {
     console.error('The packaged app did not exit within 10 seconds.');
@@ -47,3 +71,4 @@ try {
     clearTimeout(timer);
   }
 }
+if (!process.exitCode) console.log('Packaged app smoke test passed.');

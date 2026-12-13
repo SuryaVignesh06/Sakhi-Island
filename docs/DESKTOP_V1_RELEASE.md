@@ -14,7 +14,7 @@ This release brings together Sakhi Island, desktop chat, local text reading, mod
 - **macOS Apple Silicon and Intel.** `.dmg` and `.zip` builds. Allow Screen Recording, Microphone, and Camera in macOS when needed. Local OCR can use a system installation of Tesseract and English language data. Signed and notarized distribution requires configured Apple developer credentials. Windows-specific hotkeys and native automation have limited parity.
 - **Linux x64.** `.AppImage` and `.deb` builds. The package smoke test uses X11. Foreground lookup can use `xdotool` on X11 and local OCR can use `tesseract` with English language data. Wayland foreground access and desktop capture depend on the compositor. Windows-specific hotkeys and native automation have limited parity.
 
-Chat and image explanation require a configured model. Release CI uses the system voice path when optional local voice weights are absent. The Windows OCR helper and local OCR do not send screen pixels to a model.
+Chat and image explanation require a configured model. The installers include Moonshine Base for offline English wake-word recognition and dictation. Spoken replies use the system voice when optional Kokoro weights are unavailable. The Windows OCR helper and local OCR do not send screen pixels to a model.
 
 ## Verification
 

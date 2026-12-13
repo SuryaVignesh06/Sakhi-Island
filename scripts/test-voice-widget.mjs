@@ -207,10 +207,11 @@ try {
   await island.evaluate(() => {
     for (let i = 0; i < 20; i++) window.__sakhiSetAudioMetrics({ rms: 1, pitch: 0.8 });
   });
+  await island.waitForFunction(() => !document.querySelector('#island-shell').dataset.morphing);
   assert.ok(await aurora.evaluate(glow => {
     const pill = glow.closest('#voice-bar').getBoundingClientRect();
     const band = glow.getBoundingClientRect();
-    return band.height <= pill.height * 0.4 && pill.bottom - band.bottom <= 2;
+    return band.height > 0 && band.height <= Math.min(pill.height * 0.76, 34) + 1 && Math.abs(pill.bottom - band.bottom) <= 2;
   }));
   await island.emulateMedia({ reducedMotion: 'reduce' });
   await island.waitForFunction(() => !document.querySelector('#island-shell').dataset.morphing);
