@@ -58,7 +58,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb openbox libgtk-3-0t64 libnss3 libasound2t64 libfuse2t64 xdotool tesseract-ocr
-      - run: npm ci
+      - name: Install app dependencies
+        shell: bash
+        run: |
+          if ! npm ci; then
+            sleep 8
+            npm ci
+          fi
       - run: npm --prefix server ci
       - run: npm --prefix server run db:generate
       - run: npm run build
@@ -73,7 +79,7 @@ jobs:
           for file in config.json generation_config.json preprocessor_config.json tokenizer.json tokenizer_config.json onnx/encoder_model_quantized.onnx onnx/decoder_model_merged_quantized.onnx; do
             curl --fail --silent --show-error --location --retry 3 --max-time 120 "$source/$file" -o "$model/$file"
           done
-          (cd "$model" && sha256sum --check <<'CHECKSUMS'
+          (cd "$model" && sha256sum -c <<'CHECKSUMS'
           1dd9ab0a7f987113d30affcba5a068d11c8f90fa0223caa3e491ade431ad9751  onnx/encoder_model_quantized.onnx
           cc9f3cd6698a369c6008b41aa60aa3fb3322e7f03c9bdf19d8e6b7200afca4f3  onnx/decoder_model_merged_quantized.onnx
           CHECKSUMS

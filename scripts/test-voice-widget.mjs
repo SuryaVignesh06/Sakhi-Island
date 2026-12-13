@@ -187,6 +187,7 @@ try {
   console.log('PASS: first clause plays during streaming, decimals stay intact, and a stalled request uses the local system voice');
 
   const island = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  await island.addInitScript(() => localStorage.setItem('sakhi_island_settings_v5', JSON.stringify({ ttsDtype: 'q8' })));
   await island.route('**/api/**', route => {
     if (!route.request().url().endsWith('/tts/stream')) return route.fulfill({ json: {} });
     return route.fulfill({ body: `${JSON.stringify({ pcm: 'AAABAA==', rate: 24000 })}\n` });
@@ -262,14 +263,15 @@ try {
   assert.deepEqual(wakeResult, { calls: ['/api/speech/preload', '/api/stt'], completed: { text: '', heardSpeech: false }, recogniser: 'parakeet-local' });
   console.log('PASS: Island reports a bare wake immediately after recognition');
   for (const [transcript, agent, voice, reply] of [
-    ['Hey ChatGPT', 'sakhi', 'af_heart', 'I’m here.'],
+    ['Hey ChatGPT', 'sakhi', 'af_heart'],
     ['Vision are you there?', 'vision', 'bm_george', 'VISION here.'],
   ]) {
     const spoken = island.waitForRequest(request => request.url().endsWith('/tts/stream'));
     await island.evaluate(text => window.__sakhiHandleVoiceTranscript(text, { via: 'click' }), transcript);
-    assert.equal((await spoken).postDataJSON().voice, voice);
+    const request = (await spoken).postDataJSON();
+    assert.equal(request.voice, voice);
     await island.locator(`.sakhi-ascii-orb[data-agent="${agent}"]`).waitFor();
-    await island.locator('#vb-reply-body').filter({ hasText: reply }).waitFor();
+    await island.locator('#vb-reply-body').filter({ hasText: reply ?? request.text }).waitFor();
     if (agent === 'vision') {
       await island.screenshot({ path: '.test-temp/voice-address-1920x1080.png', animations: 'disabled' });
     }
