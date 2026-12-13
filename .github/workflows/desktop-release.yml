@@ -79,11 +79,20 @@ jobs:
           for file in config.json generation_config.json preprocessor_config.json tokenizer.json tokenizer_config.json onnx/encoder_model_quantized.onnx onnx/decoder_model_merged_quantized.onnx; do
             curl --fail --silent --show-error --location --retry 3 --max-time 120 "$source/$file" -o "$model/$file"
           done
-          (cd "$model" && sha256sum -c <<'CHECKSUMS'
-          1dd9ab0a7f987113d30affcba5a068d11c8f90fa0223caa3e491ade431ad9751  onnx/encoder_model_quantized.onnx
-          cc9f3cd6698a369c6008b41aa60aa3fb3322e7f03c9bdf19d8e6b7200afca4f3  onnx/decoder_model_merged_quantized.onnx
-          CHECKSUMS
-          )
+          node --input-type=module - "$model" <<'NODE'
+          import { createHash } from 'node:crypto';
+          import { readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const weights = {
+            'encoder_model_quantized.onnx': '1dd9ab0a7f987113d30affcba5a068d11c8f90fa0223caa3e491ade431ad9751',
+            'decoder_model_merged_quantized.onnx': 'cc9f3cd6698a369c6008b41aa60aa3fb3322e7f03c9bdf19d8e6b7200afca4f3',
+          };
+          for (const [file, expected] of Object.entries(weights)) {
+            const actual = createHash('sha256').update(readFileSync(join(process.argv[2], 'onnx', file))).digest('hex');
+            if (actual !== expected) throw new Error(`Model checksum mismatch: ${file}`);
+          }
+          NODE
           echo "SAKHI_HF_CACHE=$cache" >> "$GITHUB_ENV"
       - name: Package on the target operating system and architecture
         shell: bash

@@ -21,3 +21,7 @@ Chat and image explanation require a configured model. The installers include Mo
 The Windows development host passed the foreground check with independent ChatGPT and minimized Chrome fixtures. It checked zero model and capture requests, focus changes, fullscreen opt-in, normal window resize hit-testing, a simulated second monitor, and recovery after an interrupted drag. The packaged Windows app opened, started its backend, and rejected an unauthenticated API request. The backend suite passed 746 tests with seven skipped. The 1920 × 1080 browser preview used synthetic foreground data.
 
 The desktop workflow runs packaged launch and backend access checks on Windows, both Mac architectures, and Linux. It assembles a draft only after every build and smoke job passes. Check the run and signing status before public distribution.
+
+## Public release readiness
+
+The current packages use Electron 31.7.7, which is outside Electron’s supported releases. The bundled backend also has open dependency advisories. Keep these installers in draft while the runtime and dependencies are updated and Windows signing and Apple signing and notarization are configured. [Electron support policy](https://www.electronjs.org/docs/latest/tutorial/electron-timelines#version-support-policy)
