@@ -18,6 +18,6 @@ Chat and image explanation require a configured model. Release CI uses the syste
 
 ## Verification
 
-The Windows development host passed the foreground check with independent ChatGPT and minimized Chrome fixtures. It checked that the foreground answer made zero model and capture requests, that focus changes kept Home open, that fullscreen hiding was opt-in, and that ordinary video-size changes did not create a full-window hit region. The 1920 × 1080 browser preview used synthetic foreground data.
+The Windows development host passed the foreground check with independent ChatGPT and minimized Chrome fixtures. It checked zero model and capture requests, focus changes, fullscreen opt-in, normal window resize hit-testing, a simulated second monitor, and recovery after an interrupted drag. The packaged Windows app opened, started its backend, and rejected an unauthenticated API request. The backend suite passed 746 tests with seven skipped. The 1920 × 1080 browser preview used synthetic foreground data.
 
 The desktop workflow runs packaged launch and backend access checks on Windows, both Mac architectures, and Linux. It assembles a draft only after every build and smoke job passes. Check the run and signing status before public distribution.

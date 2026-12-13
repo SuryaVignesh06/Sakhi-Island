@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ github.ref }}
+  group: desktop-release-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -67,6 +67,11 @@ jobs:
         shell: bash
         env:
           SAKHI_ALLOW_MISSING_SPEECH_MODELS: '1'
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: npm run pack:${{ matrix.target }}
       - name: Smoke-test packaged desktop and authenticated backend
         if: runner.os != 'Linux'
@@ -113,6 +118,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo 'This build was superseded by a newer commit.'
+            exit 0
+          fi
           cd installers
           for pattern in 'Sakhi-*-windows-x64.exe' 'Sakhi-*-windows-x64.msi' 'Sakhi-*-macos-arm64.dmg' 'Sakhi-*-macos-x64.dmg' 'Sakhi-*-macos-arm64.zip' 'Sakhi-*-macos-x64.zip' 'Sakhi-*-linux-x64.AppImage' 'Sakhi-*-linux-x64.deb'; do
             compgen -G "$pattern" >/dev/null || { echo "Missing: $pattern" >&2; exit 1; }

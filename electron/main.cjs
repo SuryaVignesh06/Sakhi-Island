@@ -667,7 +667,8 @@ function getIslandDisplay() {
   return displays.find(display => display.id === id) || displays.find(display => display.id === foregroundDisplayId) || screen.getPrimaryDisplay();
 }
 
-nativeSupervisor.on('foregroundMeta', ({ own, point }) => {
+nativeSupervisor.on('foregroundMeta', current => {
+  const { own, point } = current;
   if (own || !point) return;
   foregroundDisplayPoint = point;
   const currentId = nativePointDisplay(point)?.id;
@@ -886,8 +887,16 @@ setInterval(() => {
 ipcMain.handle('sakhi:sys:getAppUsage', () => snapshotAppUsage());
 let portablePreviousApp = null;
 let portableFocusSnapshot;
-async function getForegroundApp() {
-  if (isWin) return foregroundReply(await nativeSupervisor.getForeground());
+let chatFocusSnapshot;
+async function getForegroundApp(event) {
+  if (isWin) {
+    const current = await nativeSupervisor.getForeground();
+    if (event?.sender === chatWin?.webContents && current?.own && !current.pid && chatFocusSnapshot) {
+      const previous = await chatFocusSnapshot;
+      if (previous?.pid && !previous.desktop) return foregroundReply({ ...previous, own: true });
+    }
+    return foregroundReply(current);
+  }
   await portableFocusSnapshot;
   const current = await portableForeground();
   if (current?.pid === process.pid) return foregroundReply(portablePreviousApp && { ...portablePreviousApp, own: true });
@@ -3002,7 +3011,7 @@ ipcMain.on('sakhi:ai:ask', async (event, payload = {}) => {
   // Spoken desktop commands use the backend's authorization path.
   const isVoice = mode === 'voice';
   if (context?.foregroundQuestion === true && !context?.answeringQuestion) {
-    const reply = await getForegroundApp();
+    const reply = await getForegroundApp(event);
     send({ type: 'token', token: reply });
     send({ type: 'done', text: reply, meta: { localIntent: true } });
     return;
@@ -3457,6 +3466,7 @@ ipcMain.on('sakhi:win:focus', (event) => {
 ipcMain.handle('sakhi:win:getDisplay', () => {
   const d = getIslandDisplay();
   return {
+    id: d.id,
     width: d.bounds.width,
     height: d.bounds.height,
     scaleFactor: d.scaleFactor || 1
@@ -3811,7 +3821,9 @@ async function captureWindowBackdrop(win, explicitBounds, channel) {
 
 function openChatWindow(opts = {}) {
   if (sakhiActiveState === 'OFF') setSakhiMasterState('ON');
-  if (!isWin && !BrowserWindow.getFocusedWindow()) {
+  if (isWin && !chatWin?.isFocused()) {
+    chatFocusSnapshot = nativeSupervisor.getForeground();
+  } else if (!isWin && !BrowserWindow.getFocusedWindow()) {
     portableFocusSnapshot = portableForeground().then(current => {
       if (current?.pid && current.pid !== process.pid) portablePreviousApp = current;
     });
@@ -3903,8 +3915,10 @@ ipcMain.on('sakhi:chat:ready', (event) => {
     chatWin.webContents.send('sakhi:chat:state', pendingChatOpen);
   }
 });
-ipcMain.on('sakhi:chat:presented', (event, id) => {
+ipcMain.on('sakhi:chat:presented', async (event, id) => {
   if (event.sender !== chatWin?.webContents || !pendingChatOpen || pendingChatOpen.presentationId !== id) return;
+  await (isWin ? chatFocusSnapshot : portableFocusSnapshot);
+  if (event.sender !== chatWin?.webContents || pendingChatOpen?.presentationId !== id) return;
   chatPresentedQuick = pendingChatOpen.quickAsk;
   pendingChatOpen = null;
   chatWin.show();

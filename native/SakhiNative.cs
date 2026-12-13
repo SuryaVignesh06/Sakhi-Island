@@ -609,8 +609,17 @@ namespace SakhiNative
 
         private static ForegroundInfo ReadForeground()
         {
-            var current = ObserveForeground(NativeMethods.GetForegroundWindow());
-            if (!current.Own) return current;
+            IntPtr handle = NativeMethods.GetForegroundWindow();
+            var current = ObserveForeground(handle);
+            if (!current.Own)
+            {
+                if (current.Pid != 0)
+                {
+                    RememberForegroundHandle(handle);
+                    lock (ForegroundLock) _lastExternalWindow = current;
+                }
+                return current;
+            }
             IntPtr previous;
             ForegroundInfo cached;
             lock (ForegroundLock) { previous = _lastExternalHandle; cached = _lastExternalWindow; }
