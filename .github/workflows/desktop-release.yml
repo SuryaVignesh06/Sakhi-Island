@@ -79,10 +79,18 @@ jobs:
           npm run pack:${{ matrix.target }}
       - name: Smoke-test packaged desktop and authenticated backend
         if: runner.os != 'Linux'
+        timeout-minutes: 5
         run: node scripts/smoke-release.mjs "${{ matrix.executable }}"
       - name: Smoke-test packaged desktop under X11
         if: runner.os == 'Linux'
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' sh -c 'openbox & node scripts/smoke-release.mjs "$1"' smoke "${{ matrix.executable }}"
+        timeout-minutes: 5
+        run: |
+          xvfb-run -a -s '-screen 0 1920x1080x24' sh -c '
+            openbox > /tmp/sakhi-openbox.log 2>&1 &
+            manager=$!
+            trap "kill $manager 2>/dev/null || true" EXIT
+            node scripts/smoke-release.mjs "$1"
+          ' smoke "${{ matrix.executable }}"
       - name: Verify Windows Island lifecycle and screen reading
         if: runner.os == 'Windows'
         env:
