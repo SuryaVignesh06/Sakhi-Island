@@ -196,9 +196,9 @@ try {
   await app.evaluate(({ desktopCapturer, nativeImage, screen }, png) => {
     desktopCapturer.getSources = async () => [{ display_id: String(screen.getPrimaryDisplay().id), thumbnail: nativeImage.createFromDataURL(png) }];
   }, fixture);
-  await chat.evaluate(() => window.sakhi.chat.refreshBackdrop());
-  await chat.locator('.sakhi-chat-panel--side.has-desktop-glass').waitFor();
-  assert.match(await chat.locator('.chat-desktop-img').evaluate(el => getComputedStyle(el).filter), /blur\(/);
+  const sidePanel = chat.locator('.sakhi-chat-panel--side');
+  assert.equal(await sidePanel.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(0, 0, 0)');
+  assert.equal(await sidePanel.locator('.chat-desktop-img').count(), 0);
   await chat.getByRole('button', { name: 'Add attachment' }).click();
   const overlayOpening = app.waitForEvent('window');
   await chat.getByRole('button', { name: 'Circle Screen' }).click();
@@ -242,7 +242,7 @@ try {
   const before = await sidebar.boundingBox();
   await flow.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   await flow.mouse.down();
-  await flow.mouse.move(before.x - 130, before.y + 110, { steps: 2 });
+  await flow.mouse.move(24, before.y + 110, { steps: 2 });
   await flow.mouse.up();
   await flow.waitForFunction(() => document.querySelector('#wispr-flow-root').classList.contains('is-custom-pos'), null, { timeout: 3000 })
     .catch(async () => assert.fail(JSON.stringify(await flow.evaluate(() => window.dragTrace))));

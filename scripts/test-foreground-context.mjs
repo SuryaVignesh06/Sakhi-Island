@@ -22,7 +22,8 @@ test('reports the foreground app and keeps the assistant focus handoff explicit'
   assert.equal(foregroundReply({ pid: 1, app: 'ChatGPT.exe', title: 'ChatGPT' }), 'You’re using ChatGPT.');
   assert.equal(foregroundReply({ pid: 1, app: 'ChatGPT', title: 'Conversation', own: true }), 'Before you opened Sakhi, you were using ChatGPT.\n\nWindow: Conversation');
   assert.match(foregroundReply({ pid: 1, app: 'chrome.exe', title: 'ChatGPT - Google Chrome' }), /ChatGPT in Google Chrome/);
-  assert.equal(foregroundReply({ pid: 2, app: 'explorer', desktop: true }), 'The Windows desktop is in front.');
+  assert.equal(foregroundReply({ pid: 2, app: 'explorer', desktop: true }),
+    process.platform === 'win32' ? 'The Windows desktop is in front.' : 'The desktop is in front.');
   assert.equal(foregroundReply({ pid: 0, app: 'chrome' }), 'I couldn’t identify an active desktop app.');
   assert.doesNotMatch(foregroundReply({ pid: 2, app: 'chrome.exe', title: 'ChatGPT - Google Search - Google Chrome' }), /using ChatGPT/);
 });
