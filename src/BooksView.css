@@ -1,0 +1,1216 @@
+/* Books — the library, the shelf, and the panel that reads one book.
+   ═══════════════════════════════════════════════════════════════════════
+   The shelf used to draw every book three times: a bordered card, a cover
+   tile inside it, and a progress box under that. Three rectangles, one book.
+   Here the cover IS the card — a spine, a scrim, the title on it, and the
+   progress line along its bottom edge — which is both fewer boxes and more
+   like the thing it represents.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.books-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--text-1);
+  background: transparent;
+}
+
+/* ─── Header ──────────────────────────────────────────────────────── */
+
+.books-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 26px 32px 18px;
+  flex-shrink: 0;
+}
+
+.books-head-left { min-width: 0; }
+
+.books-title {
+  margin: 0 0 5px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  color: var(--text-1);
+}
+
+.books-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  max-width: 62ch;
+}
+
+.books-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.books-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 320px;
+  max-width: 100%;
+  height: 42px;
+  padding: 0 8px 0 14px;
+  border-radius: 999px;
+  background: var(--bar-control, rgba(255, 255, 255, 0.06));
+  color: var(--text-2);
+  transition: box-shadow 0.16s var(--ease);
+}
+.books-search:focus-within { box-shadow: none; }
+.books-search > svg { flex-shrink: 0; }
+
+.books-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text-1);
+}
+.books-search input::placeholder { color: var(--text-3); }
+
+/* The two searches that are not "filter what is already here" live inside
+   the field, and appear only once there is something to search for. */
+.books-search-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+.books-sbtn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none !important;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+.books-sbtn:hover:not(:disabled) { background: var(--bar-control-hi, rgba(255, 255, 255, 0.12)); color: var(--text-1); }
+.books-sbtn:disabled { opacity: 0.45; cursor: default; }
+
+.books-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 18px;
+  border: none !important;
+  border-radius: 999px;
+  background: var(--grad-action);
+  color: var(--text-on-accent);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: filter 0.15s var(--ease);
+}
+.books-add-btn:hover { filter: brightness(1.08); }
+
+/* ─── The semantic-sort notice ────────────────────────────────────── */
+
+.books-mode {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 32px 4px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: var(--accent-tint-08);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.books-mode > svg { color: var(--accent); flex-shrink: 0; }
+.books-mode button {
+  margin-left: auto;
+  border: none !important;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ─── Filters ─────────────────────────────────────────────────────── */
+
+.books-filters {
+  display: flex;
+  gap: 6px;
+  padding: 6px 32px 16px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.books-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border: none !important;
+  border-radius: 999px;
+  background: var(--bar-control, rgba(255, 255, 255, 0.06));
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+.books-filter:hover { background: var(--bar-control-hi, rgba(255, 255, 255, 0.12)); color: var(--text-1); }
+.books-filter.is-active {
+  background: var(--accent-tint-16);
+  color: var(--accent);
+}
+
+.books-filter-count {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* ─── Body ────────────────────────────────────────────────────────── */
+
+.books-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+}
+
+.books-list {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 4px 28px 36px 32px;
+  scrollbar-width: thin;
+}
+.books-list::-webkit-scrollbar { width: 8px; }
+.books-list::-webkit-scrollbar-thumb { background: var(--bar-control-hi, rgba(255, 255, 255, 0.12)); border-radius: 8px; }
+
+.books-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 20px 18px;
+  align-content: start;
+}
+
+/* ─── One book ────────────────────────────────────────────────────── */
+
+.book-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 0;
+  border: none !important;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.22s var(--ease);
+}
+.book-card:hover { transform: translateY(-4px); }
+
+.book-cover {
+  position: relative;
+  /* Taller than wide, like a book. The old tile was 16:10 and read as a
+     thumbnail of something else. */
+  aspect-ratio: 3 / 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: none;
+  transition: box-shadow 0.22s var(--ease);
+}
+.book-card:hover .book-cover {
+  box-shadow: none;
+}
+.book-card.is-selected .book-cover {
+  box-shadow: none;
+}
+
+/* The hinge. Two hairlines down the left edge is the whole illusion — it is
+   what stops a gradient rectangle reading as a swatch. */
+.book-spine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 9px;
+  background: linear-gradient(90deg,
+    rgba(0, 0, 0, 0.34) 0%,
+    rgba(0, 0, 0, 0.12) 55%,
+    rgba(255, 255, 255, 0.10) 92%,
+    rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+/* Text sits on the cover, so it needs its own ground — a scrim rising from
+   the bottom, not a colour guess against an arbitrary gradient. */
+.book-cover::after {
+  content: "";
+  position: absolute;
+  inset: 30% 0 0;
+  background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.72) 78%);
+  pointer-events: none;
+}
+.book-cover > * { position: relative; z-index: 1; }
+
+.book-cover-category {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.book-done {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--status-success, var(--status-success));
+  color: #1A1A1A;
+}
+
+.book-cover-text { display: flex; flex-direction: column; gap: 3px; }
+
+.book-cover-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
+  /* Three lines, then stop. A long title used to push the author out of the
+     tile entirely. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.book-cover-author {
+  margin: 0;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 2;
+}
+
+.book-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s var(--ease);
+}
+.book-progress-fill.is-done { background: var(--status-success, var(--status-success)); }
+
+.book-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.book-stars { display: inline-flex; gap: 1px; color: var(--text-3); }
+.book-stars .is-on,
+.books-stars-lg .is-on { color: var(--accent); fill: var(--accent); }
+
+.book-pct {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+/* ─── The panel ───────────────────────────────────────────────────── */
+
+.books-detail {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 4px 32px 32px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scrollbar-width: thin;
+}
+.books-detail::-webkit-scrollbar { width: 8px; }
+.books-detail::-webkit-scrollbar-thumb { background: var(--bar-control-hi, rgba(255, 255, 255, 0.12)); border-radius: 8px; }
+
+.books-detail-cover {
+  position: relative;
+  aspect-ratio: 16 / 11;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 18px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: none;
+}
+.books-detail-cover::after {
+  content: "";
+  position: absolute;
+  inset: 25% 0 0;
+  background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.76) 80%);
+}
+.books-detail-cover > * { position: relative; z-index: 1; }
+
+.books-detail-cat {
+  display: inline-block;
+  margin-bottom: 7px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.books-detail-cover h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: #FFFFFF;
+}
+.books-detail-cover p { margin: 0; font-size: 12.5px; color: rgba(255, 255, 255, 0.74); }
+
+/* ─── Progress, given room ────────────────────────────────────────── */
+
+.books-ring-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 16px;
+  border-radius: 8px;
+  background: var(--bar-control, rgba(255, 255, 255, 0.06));
+}
+
+.books-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  /* --pct is set inline as a degree, so one conic stop draws the arc. */
+  background: conic-gradient(var(--accent) var(--pct, 0deg), rgba(255, 255, 255, 0.10) 0);
+}
+.books-ring::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 999px;
+  background: var(--bar-fill, #17171A);
+}
+.books-ring span {
+  position: relative;
+  z-index: 1;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+}
+.books-ring span i { font-style: normal; font-size: 11px; color: var(--text-3); }
+
+.books-ring-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.books-ring-text strong { font-size: 13.5px; font-weight: 600; color: var(--text-1); }
+.books-ring-text span { font-size: 11.5px; line-height: 1.45; color: var(--text-2); }
+.books-stars-lg { display: inline-flex; gap: 2px; margin-top: 2px; color: var(--text-3); }
+
+.books-detail-block {
+  padding: 15px 16px;
+  border-radius: 8px;
+  background: var(--bar-control, rgba(255, 255, 255, 0.06));
+}
+.books-detail-block h4 {
+  margin: 0 0 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--text-3);
+}
+.books-detail-block p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.books-actions { display: flex; flex-direction: column; gap: 8px; }
+
+.books-ask-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  height: 44px;
+  border: none !important;
+  border-radius: 12px;
+  background: var(--grad-action);
+  color: var(--text-on-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: filter 0.15s var(--ease);
+}
+.books-ask-btn:hover { filter: brightness(1.08); }
+
+/* The questions people ask straight after the first one, so the panel is a
+   place to start work rather than a card to read. */
+.books-followups { display: flex; flex-wrap: wrap; gap: 6px; }
+.books-followups button {
+  padding: 7px 12px;
+  border: none !important;
+  border-radius: 999px;
+  background: var(--bar-control, rgba(255, 255, 255, 0.06));
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+.books-followups button:hover { background: var(--bar-control-hi, rgba(255, 255, 255, 0.12)); color: var(--text-1); }
+
+/* ─── Empty ───────────────────────────────────────────────────────── */
+
+.books-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 40px 22px;
+  border-radius: 8px;
+  background: var(--bar-control, rgba(255, 255, 255, 0.04));
+  text-align: center;
+  color: var(--text-2);
+}
+.books-empty > svg { color: var(--text-3); margin-bottom: 4px; }
+.books-empty strong { font-size: 14.5px; font-weight: 600; color: var(--text-1); }
+.books-empty span { font-size: 12.5px; line-height: 1.55; max-width: 40ch; }
+.books-empty .books-add-btn { margin-top: 10px; }
+
+/* Spanning the grid, so an empty shelf is a panel across the page rather
+   than one lonely card in the first column. */
+.books-empty--shelf { grid-column: 1 / -1; }
+
+/* ── Responsive ─────────────────────────────────────────────────────── */
+
+/* Below this the detail panel stops being a panel and becomes the top of the
+   page — 336px beside a grid is a split, 336px beside 300px is a collision. */
+@media (max-width: 1100px) {
+  .books-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .books-list,
+  .books-detail {
+    overflow: visible;
+  }
+
+  .books-detail {
+    order: -1;
+    padding: 4px 32px 20px;
+  }
+
+  .books-list {
+    padding: 4px 32px 32px;
+  }
+}
+
+@media (max-width: 767px) {
+  .books-header,
+  .books-filters,
+  .books-mode {
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .books-head-right { width: 100%; }
+  .books-search { flex: 1; width: auto; }
+
+  .books-list,
+  .books-detail {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .books-grid {
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 14px 12px;
+  }
+
+  .books-title { font-size: 24px; }
+}
+
+/* ─── WEB CATALOGUE RESULTS ───────────────────────────────────────────
+   Built from the same tokens as the shelf below it, but visibly a different
+   kind of thing: these are books you do not own yet, so they get a flatter,
+   quieter card than the library's covers. */
+
+.books-web-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms var(--ease), border-color 150ms var(--ease), opacity 150ms var(--ease);
+}
+
+.books-web-btn:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
+}
+
+.books-web-btn:disabled { opacity: 0.45; cursor: default; }
+.books-web-btn:focus-visible { outline: none; box-shadow: none; }
+
+.books-spin { animation: books-spin 900ms linear infinite; }
+@keyframes books-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .books-spin { animation: none; } }
+
+.books-web {
+  margin-bottom: 22px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.books-web-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.books-web-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* The query is quoted so the heading reads as a result set, not a label. */
+.books-web-q {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.books-web-q::before { content: '“'; }
+.books-web-q::after  { content: '”'; }
+
+.books-web-clear {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.books-web-clear:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+.books-web-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.books-web-status--offline { border-color: var(--status-warning); color: var(--color-warning); }
+.books-web-status--error   { border-color: var(--status-danger);  color: var(--color-danger); }
+
+.books-web-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.web-book {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  transition: background 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.web-book:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
+
+.web-book-cover {
+  flex: none;
+  width: 58px;
+  height: 84px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--ink), 0.06);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-faint);
+}
+
+.web-book-cover img { width: 100%; height: 100%; object-fit: cover; }
+
+.web-book-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.web-book-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text-primary);
+  /* Two lines then ellipsis: a long subtitle must not push the price and the
+     links out of the card. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.web-book-meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-book-intro {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.web-book-intro--none { font-style: italic; color: var(--text-faint); }
+
+.web-book-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.web-book-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+/* An unpriced book says so quietly. It must never read as "free". */
+.web-book-price.is-unknown {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--text-faint);
+}
+
+.web-book-links { display: inline-flex; align-items: center; gap: 6px; }
+
+.web-book-links a,
+.web-book-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.web-book-links a:hover,
+.web-book-links button:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+@media (max-width: 720px) {
+  .books-web-grid { grid-template-columns: 1fr; }
+}
+
+/* ─── ADD BOOK MODAL ─────────────────────────────────── */
+.books-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+
+.books-modal-box {
+  background: #0E0E12;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.95);
+  overflow: hidden;
+}
+
+.books-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: #141419;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.books-modal-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: #FAFAFA;
+  margin: 0;
+}
+
+.books-modal-close {
+  background: transparent;
+  border: none;
+  color: #A3A3AC;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  transition: var(--t-ui);
+}
+
+.books-modal-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #FAFAFA;
+}
+
+.books-modal-form {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.books-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.books-form-group label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #A3A3AC;
+}
+
+.books-form-group input,
+.books-form-group textarea {
+  background: #16161C;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: #FAFAFA;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s var(--ease);
+}
+
+.books-form-group input:focus,
+.books-form-group textarea:focus {
+  border-color: #FFFFFF;
+}
+
+.books-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.books-btn-cancel {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #A3A3AC;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: var(--t-ui);
+}
+
+.books-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FAFAFA;
+}
+
+.books-btn-submit {
+  padding: 7px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: #FFFFFF;
+  color: #000000;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 130ms var(--ease);
+}
+
+.books-btn-submit:hover {
+  background: #E5E5E5;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   READING PROGRESS, AND THE CONTROLS THAT MOVE IT
+   ═══════════════════════════════════════════════════════════════════════
+   The panel used to be a card you read: a ring, a sentence, five stars, a
+   summary. Every number on it was fixed at whatever the book was created
+   with, because nothing on this page could write one back. These are the
+   controls that make it a reading list rather than a list of books. */
+
+.books-progress-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-3, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
+}
+
+.books-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.books-progress-head label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.books-progress-pages {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.books-progress-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.books-nudge {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--text-2);
+  background: var(--bar-control, rgba(255, 255, 255, 0.07));
+  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
+  cursor: pointer;
+  transition: background 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
+}
+.books-nudge:hover:not(:disabled) {
+  background: var(--bar-control-hi, rgba(255, 255, 255, 0.14));
+  color: var(--text-1);
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.18));
+}
+.books-nudge:disabled { opacity: 0.32; cursor: default; }
+
+/* ─── THE SLIDER ──────────────────────────────────────────────────────
+   Styled from scratch in both engines, because the default range control is
+   a blue-tinted OS widget that belongs to no theme this app has. `--fill` is
+   set inline from the value, which is what paints the track up to the thumb
+   without a second element behind it. */
+.books-progress-range {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.books-progress-range:focus { outline: none; }
+.books-progress-range:focus-visible { outline: 2px solid var(--text-1); outline-offset: 3px; border-radius: 999px; }
+
+.books-progress-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background:
+    linear-gradient(to right, var(--text-1) 0 var(--fill, 0%), var(--bar-control-hi, rgba(255, 255, 255, 0.14)) var(--fill, 0%) 100%);
+}
+
+.books-progress-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bar-control-hi, rgba(255, 255, 255, 0.14));
+}
+.books-progress-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-1);
+}
+
+.books-progress-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px; /* centres the thumb on a 6px track */
+  border-radius: 999px;
+  background: var(--text-1);
+  border: 3px solid var(--bg-base, #000000);
+  box-shadow: 0 0 0 1px var(--border-strong, rgba(255, 255, 255, 0.2));
+  transition: transform 140ms var(--ease);
+}
+.books-progress-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--text-1);
+  border: 3px solid var(--bg-base, #000000);
+  box-shadow: 0 0 0 1px var(--border-strong, rgba(255, 255, 255, 0.2));
+}
+
+.books-progress-range:hover::-webkit-slider-thumb,
+.books-progress-range:active::-webkit-slider-thumb { transform: scale(1.14); }
+
+/* ─── FINISHED ────────────────────────────────────────────────────────
+   The state people reach for most, so it is one press rather than a drag to
+   the far end of the track. It toggles, because marking a book finished by
+   accident should not need a careful drag back to zero. */
+.books-finish {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.1));
+  cursor: pointer;
+  transition: var(--t-ui);
+}
+.books-finish:hover {
+  color: var(--text-1);
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.22));
+  background: var(--bar-control, rgba(255, 255, 255, 0.06));
+}
+.books-finish.is-on {
+  color: var(--on-fill, #000000);
+  background: var(--text-1);
+  border-color: var(--text-1);
+}
+
+/* ─── STARS AS BUTTONS ────────────────────────────────────────────────
+   They were a label on a rating nothing could set. Now each one is a hit
+   target, sized for a pointer rather than for the 15px glyph inside it. */
+.books-stars-lg { gap: 0; margin-left: -4px; }
+
+.books-star-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-3);
+  background: transparent;
+  cursor: pointer;
+  transition: color 140ms var(--ease), background 140ms var(--ease), transform 140ms var(--ease);
+}
+.books-star-btn:hover { background: var(--bar-control, rgba(255, 255, 255, 0.08)); transform: scale(1.1); }
+.books-star-btn.is-on { color: var(--accent); }
+.books-star-btn.is-on svg { fill: currentColor; }
+.books-star-btn:focus-visible { outline: 2px solid var(--text-1); outline-offset: -2px; }
+
+/* ─── REMOVE ──────────────────────────────────────────────────────────
+   Last in the panel and quiet until hovered: destructive, confirmed, and
+   never the thing the eye lands on first. */
+.books-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: var(--t-ui);
+}
+.books-remove:hover {
+  color: #F87171;
+  border-color: rgba(248, 113, 113, 0.32);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+/* ─── THE "NOT SAVED" LINE ────────────────────────────────────────────
+   Shown only when a write did not reach the backend. The book stays on the
+   shelf for this session rather than disappearing under the user, and this
+   says exactly that much — no more. */
+.books-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 32px 12px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  background: var(--surface-3, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--hairline, rgba(255, 255, 255, 0.1));
+  animation: books-note-in 220ms var(--ease) both;
+}
+.books-note > svg { flex-shrink: 0; color: var(--text-3); }
+
+@keyframes books-note-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .books-note { animation: none; }
+  .books-star-btn:hover { transform: none; }
+  .books-progress-range:hover::-webkit-slider-thumb { transform: none; }
+}
+
+@media (max-width: 767px) {
+  .books-note { margin: 0 18px 12px; }
+}
+
+/* Light mode: the ring's centre was left near-black (#17171A) with dark
+   text on it, so the percentage could not be read. It takes the page colour
+   instead, and the unfilled track becomes a dark hairline rather than a
+   white one that vanishes on white. */
+:root[data-theme='light'] .books-ring {
+  background: conic-gradient(var(--accent) var(--pct, 0deg), rgba(0, 0, 0, 0.08) 0);
+}
+:root[data-theme='light'] .books-ring::after { background: #ffffff; }
+:root[data-theme='light'] .books-ring span { color: #1d1d1f; }
+:root[data-theme='light'] .books-ring span i { color: #6e6e73; }

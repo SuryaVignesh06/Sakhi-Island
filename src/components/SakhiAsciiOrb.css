@@ -1,0 +1,71 @@
+.sakhi-ascii-orb {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  isolation: isolate;
+}
+
+button.sakhi-ascii-orb { cursor: pointer; }
+
+.sakhi-ascii-orb__halo,
+.sakhi-ascii-orb__surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform: scale(var(--orb-scale));
+  transition: transform 110ms ease-out;
+}
+
+.sakhi-ascii-orb__halo {
+  background:
+    radial-gradient(ellipse at 26% 24% in oklab, color-mix(in oklab, var(--orb-primary) 38%, transparent), transparent 64%),
+    radial-gradient(ellipse at 76% 70% in oklab, color-mix(in oklab, var(--orb-accent) 44%, transparent), transparent 66%);
+  pointer-events: none;
+}
+
+.sakhi-ascii-orb__face {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sakhi-ascii-orb__mouth {
+  position: absolute;
+  top: 58%;
+  left: 43%;
+  width: 14%;
+  height: 11%;
+  border-radius: 25% 25% 55% 55%;
+  border: max(1px, calc(var(--orb-size) * .01)) solid color-mix(in oklab, #effaff 70%, var(--orb-accent));
+  background: #101525;
+  box-shadow: 0 0 calc(var(--orb-size) * .045) var(--orb-accent);
+  transform: scaleY(.24);
+  transition: transform 90ms ease-out;
+}
+
+.sakhi-ascii-orb[data-orb-state='speaking'] .sakhi-ascii-orb__mouth {
+  transform: scaleY(var(--orb-mouth));
+}
+
+.sakhi-ascii-orb[data-reduce-motion] :is(.sakhi-ascii-orb__halo, .sakhi-ascii-orb__surface) {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+
+.sakhi-ascii-orb[data-reduce-motion] .sakhi-ascii-orb__mouth { transition: none; }
+.sakhi-ascii-orb[data-reduce-motion][data-orb-state='speaking'] .sakhi-ascii-orb__mouth { transform: scaleY(.65); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sakhi-ascii-orb__mouth { transition: none; }
+  .sakhi-ascii-orb__halo,
+  .sakhi-ascii-orb__surface { transform: none; }
+  .sakhi-ascii-orb[data-orb-state='speaking'] .sakhi-ascii-orb__mouth { transform: scaleY(.65); }
+}

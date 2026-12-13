@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Sakhi — browser helper",
+  "version": "2.4.0",
+  "description": "Lets Sakhi use the page in front of you: fill forms, select checkbox and quiz answers, click, type, search, read and control videos.",
+  "minimum_chrome_version": "116",
+  "permissions": ["tabs", "scripting", "alarms", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

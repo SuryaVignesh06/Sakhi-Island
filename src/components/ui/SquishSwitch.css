@@ -1,0 +1,58 @@
+.squish-switch-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.squish-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: var(--ss-w, 76px);
+  height: var(--ss-h, 38px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.squish-switch:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: var(--ss-r, 19px);
+}
+.squish-switch[data-held] { cursor: grabbing; }
+.squish-switch:disabled { cursor: not-allowed; opacity: .5; }
+.squish-switch__track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--ss-r);
+  background: var(--ss-track);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1);
+  transition: background-color var(--ss-fade) ease;
+}
+.squish-switch[data-on] .squish-switch__track { background: var(--ss-track-on); }
+.squish-switch__thumb {
+  position: absolute;
+  top: var(--ss-inset);
+  left: 0;
+  width: var(--ss-thumb);
+  height: var(--ss-thumb);
+  border-radius: var(--ss-thumb-r);
+  background: var(--ss-thumb-color);
+  transition: background-color var(--ss-fade) ease;
+}
+.squish-switch[data-on] .squish-switch__thumb { background: var(--ss-thumb-on); }
+.squish-switch__label { cursor: pointer; user-select: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .squish-switch__track, .squish-switch__thumb { transition-duration: 1ms; }
+}

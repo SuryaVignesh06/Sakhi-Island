@@ -1,0 +1,42 @@
+.sakhi-transcript {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--card-hover);
+  border-radius: var(--r-thumb);
+  background: var(--inset);
+  color: var(--text);
+  font: inherit;
+}
+.sakhi-transcript[hidden], .sakhi-transcript [hidden],
+.sakhi-transcript :is(.transcript-status, .transcript-words):empty { display: none; }
+.transcript-heading, .transcript-times {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.transcript-heading { font-weight: 600; }
+.transcript-heading button, .transcript-play {
+  min-height: 34px;
+  border: 1px solid var(--card-hover);
+  border-radius: var(--r-thumb);
+  padding: 0 10px;
+  background: var(--card-alt);
+  color: inherit;
+  cursor: pointer;
+}
+.transcript-play:disabled { opacity: .65; cursor: wait; }
+.transcript-status, .transcript-words { margin: 0; }
+.transcript-status, .transcript-times { font-size: 12px; color: var(--text-2); }
+.transcript-words { max-height: 5em; overflow-y: auto; line-height: 1.5; }
+.transcript-words span { color: var(--text-muted); }
+.transcript-words [data-spoken="true"] { color: var(--text); }
+.transcript-words [data-current="true"] { color: var(--text); background: var(--card-hover); border-radius: var(--r-thumb); }
+.sakhi-transcript .wt-track {
+  height: 6px;
+  margin: 6px 0;
+  border-radius: var(--r-pill);
+  background: linear-gradient(to right, var(--text) calc(var(--p, 0) * 100%), var(--card-hover) 0);
+}
+.sakhi-transcript :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

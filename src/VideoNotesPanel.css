@@ -1,0 +1,33 @@
+.video-notes-workspace[hidden] { display: none; }
+.video-notes-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  color: var(--text);
+}
+.video-notes-workspace h1, .video-notes-workspace p { margin: 0; }
+.video-notes-workspace p { color: var(--text-2); font-size: 12.5px; }
+.video-notes-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.video-notes-workspace :is(button, textarea) {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  border-radius: 14px;
+  padding: 8px 14px;
+  font: inherit;
+}
+.video-notes-workspace button {
+  min-height: 36px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.video-notes-workspace button:hover:not(:disabled) {
+  background: #ffffff;
+  color: #0b0c10;
+}
+.video-notes-workspace button:disabled { opacity: .48; cursor: default; }
+.video-notes-workspace textarea { flex: 1; min-height: 120px; min-width: 0; resize: none; background: rgba(0, 0, 0, 0.34); }

@@ -1,0 +1,44 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+build
+server/dist
+.release-app/
+release/
+
+# Secrets and local state — NEVER commit these.
+# .seed is the master key material for keys.vault; committing either one
+# (let alone both) publishes every API key stored in it.
+.env
+.env.*
+!.env.example
+server/.env
+server/.data/
+.data/
+**/desktop-session
+**/desktop-session-*
+native/test_drawing.exe
+**/.seed
+**/*.vault
+
+# Local database
+*.db
+*.db-journal
+server/prisma/.data/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+.test-temp/
+image copy*.png
+
+# Sakhi launch film (video directory excluded)
+video/
+.originkit/
+src/assets/fonts/*-trial.ttf
+src/assets/fonts/sf-pro-rounded-*.woff2

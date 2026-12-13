@@ -1,0 +1,492 @@
+// Eva — local-first store. SQLite by design: no server, no network,
+// no cloud sync. The file lives beside the app and never leaves the machine.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Key/value app settings. Small and unstructured on purpose.
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+/// Per-provider preferences. API keys are NOT stored here — they live in the
+/// encrypted vault (src/security/keystore.ts). Only non-secret config belongs.
+model Provider {
+  id           String   @id
+  label        String
+  enabled      Boolean  @default(true)
+  defaultModel String?
+  baseUrl      String?
+  lastUsedAt   DateTime?
+  createdAt    DateTime @default(now())
+}
+
+model Conversation {
+  id        String     @id @default(uuid())
+  title     String?
+  /// Set when the conversation happened inside a project. Project threads are
+  /// kept out of the main chat and reopen with their project.
+  projectId String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  messages  Message[]
+  agentLogs AgentLog[]
+  tasks     Task[]
+
+  @@index([updatedAt])
+  @@index([projectId, updatedAt])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String // system | user | assistant
+  content        String
+  provider       String?
+  model          String?
+  tokens         Int?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Task {
+  id             String        @id @default(uuid())
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  title          String
+  status         String        @default("pending") // pending | running | completed | failed
+  progress       Int           @default(0)
+  error          String?
+  dueAt          DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([status])
+}
+
+/// A workspace with its own memory. Projects exist so that what Sakhi learns
+/// while working on one does not leak into another: preferences recalled for
+/// a turn are scoped to the project it belongs to, plus the global ones.
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  /// Optional folder this project is about, so file work can default to it.
+  rootPath    String?
+  /// Custom instructions — prepended to the system prompt while this project
+  /// is active, the way Claude Projects carry their own standing brief.
+  instructions String?
+  /// Reference material the agent should treat as known context.
+  knowledge   ProjectKnowledge[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  archivedAt  DateTime?
+
+  /// Cross-device fields. Projects predate the shared workspace, so these are
+  /// optional with defaults: existing rows stay valid and simply belong to the
+  /// default workspace and to no particular device.
+  workspaceId String   @default("default")
+  createdByDevice String?
+  updatedByDevice String?
+  version     Int      @default(1)
+
+  memories    Memory[]
+  contextThreads ContextThread[]
+}
+
+/// A document pinned to a project. Small enough to inline into the prompt;
+/// larger material belongs on disk and is read with the filesystem tool.
+model ProjectKnowledge {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([projectId])
+}
+
+model Memory {
+  id        String   @id @default(uuid())
+  content   String
+  kind      String   @default("fact") // like | dislike | preference | fact | project | reference
+  source    String?
+  /// Null means global — recalled for every turn. Set means the memory belongs
+  /// to one project and is only recalled while that project is active.
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Vector embedding as JSON. SQLite has no native vector type; retrieval is
+  /// done in-process. Swap for sqlite-vec when the corpus outgrows that.
+  embedding String?
+  createdAt DateTime @default(now())
+
+  @@index([kind])
+  @@index([projectId])
+}
+
+/// One row per agent invocation — the audit trail for "what actually ran".
+model AgentLog {
+  id             String        @id @default(uuid())
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  agent          String
+  provider       String?
+  model          String?
+  durationMs     Int?
+  status         String        @default("completed")
+  error          String?
+  createdAt      DateTime      @default(now())
+
+  @@index([createdAt])
+}
+
+model AutomationHistory {
+  id           String   @id @default(uuid())
+  automationId String
+  name         String
+  trigger      String
+  status       String // success | failed | skipped
+  detail       String?
+  durationMs   Int?
+  ranAt        DateTime @default(now())
+
+  @@index([automationId, ranAt])
+}
+
+/// User-defined autonomous agents with custom instructions and purposes.
+model CustomAgent {
+  id           String   @id @default(uuid())
+  name         String
+  purpose      String
+  instructions String
+  status       String   @default("active")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// User-defined tools that can execute either terminal commands or HTTP requests.
+model CustomTool {
+  id              String   @id @default(uuid())
+  name            String
+  description     String
+  schema          String   // JSON string representing the parameters schema
+  executionType   String   // "terminal" or "http"
+  executionConfig String   // JSON string (e.g., command template or HTTP endpoint details)
+  status          String   @default("active")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model VoiceHistory {
+  id         String   @id @default(uuid())
+  transcript String
+  state      String // recording | transcribing | completed | error
+  durationMs Int?
+  confidence Float?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// A side conversation about one selected passage of an assistant reply.
+///
+/// Deliberately NOT `Message` rows on the parent `Conversation`: these are
+/// asked *about* the conversation rather than *in* it, and folding them into
+/// the transcript would rewrite the history the user actually had — and feed
+/// it back as context on the next ordinary turn.
+model ContextThread {
+  id             String   @id @default(uuid())
+  /// The conversation whose reply was selected. Not a foreign key: the main
+  /// thread's message ids are assigned client-side and a conversation row may
+  /// not exist yet when the first selection is made.
+  conversationId String
+  /// Scopes the thread to a project. NULL is the global workspace, and the two
+  /// are never mixed — see the isolation check in routes.
+  projectId      String?
+  project        Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Which reply the passage came from.
+  sourceMessageId String
+  /// The passage itself, verbatim.
+  selectedText   String
+  /// The reply it was taken from, so the model can see what surrounded it.
+  sourceMessage  String
+  messages       ContextMessage[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([conversationId, updatedAt])
+  @@index([projectId])
+  @@index([sourceMessageId])
+}
+
+model ContextMessage {
+  id        String        @id @default(uuid())
+  threadId  String
+  thread    ContextThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  role      String // user | assistant
+  content   String
+  provider  String?
+  model     String?
+  createdAt DateTime      @default(now())
+
+  @@index([threadId, createdAt])
+}
+
+model Book {
+  id         String   @id @default(uuid())
+  title      String
+  author     String
+  category   String   @default("General")
+  progress   Int      @default(0)
+  rating     Int      @default(0)
+  coverColor String   @default("linear-gradient(135deg, #1f4037 0%, #2c5364 100%)")
+  summary    String
+  pages      Int      @default(300)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   CROSS-DEVICE WORKSPACE
+   ───────────────────────────────────────────────────────────────────
+   One Sakhi, several devices, one workspace. Everything below exists so
+   that a project created on a phone and a task created on a desktop are
+   the same workspace rather than two databases that occasionally agree.
+
+   The desktop is the host: it holds the SQLite file and the pairing
+   authority. A phone is a client of it. That is a deliberate choice —
+   this app is local-first and has no cloud account to hang a workspace
+   off, so the machine that already owns the data owns the workspace.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/// The shared workspace. Single-tenant in practice — one row, id "default" —
+/// but named and referenced everywhere so that multi-workspace is a data
+/// change rather than a rewrite.
+model Workspace {
+  id        String   @id @default("default")
+  name      String   @default("My Workspace")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  devices   Device[]
+  notes     Note[]
+  todos     WorkspaceTask[]
+  events    CalendarEvent[]
+  syncLog   SyncEvent[]
+  actions   RemoteAction[]
+  audit     AuditLog[]
+}
+
+/// A paired device. The host desktop registers itself as one too, so
+/// "which device did this" has an answer for every change in the workspace.
+model Device {
+  id          String    @id @default(uuid())
+  workspaceId String    @default("default")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  /// desktop | mobile | tablet
+  kind        String    @default("mobile")
+  platform    String    @default("unknown")
+  /// SHA-256 of the bearer token. The token itself is shown once, to the
+  /// device that paired, and is never recoverable from this row — a stolen
+  /// database cannot be replayed as a device.
+  tokenHash   String?   @unique
+  /// Rotation counter. Bumped on every re-pair so an old token cannot be
+  /// resurrected by restoring a backup.
+  tokenVersion Int      @default(1)
+  /// Granular capability grants, as JSON — see devices/permissions.ts.
+  /// Absent means "the conservative defaults", never "everything".
+  permissions String?
+  lastSeenAt  DateTime?
+  /// Set when the user disconnects the device. The row is kept for the audit
+  /// trail; a revoked device authenticates as nobody.
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  actionsFrom RemoteAction[] @relation("ActionOrigin")
+  actionsTo   RemoteAction[] @relation("ActionTarget")
+
+  @@index([workspaceId, revokedAt])
+}
+
+/// A short-lived pairing attempt. Nothing here is a credential: the QR and
+/// the six-digit code both carry only this row's id, and the real token is
+/// minted after BOTH sides confirm.
+model PairingSession {
+  id          String   @id @default(uuid())
+  workspaceId String   @default("default")
+  /// The six digits the user can type instead of scanning.
+  code        String   @unique
+  /// pending | claimed | confirmed | completed | expired | cancelled
+  state       String   @default("pending")
+  /// Set once a phone claims the code, so the desktop can name it in the
+  /// confirmation prompt rather than asking about "a device".
+  claimName     String?
+  claimKind     String?
+  claimPlatform String?
+  /// Both sides must say yes. Either alone is not consent.
+  hostConfirmed   Boolean @default(false)
+  clientConfirmed Boolean @default(false)
+  /// Legacy column. New sessions never persist a plaintext token.
+  issuedToken String?
+  deviceId    String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([state, expiresAt])
+}
+
+/// A note. Deliberately its own entity rather than a ProjectKnowledge row:
+/// knowledge is reference material fed to the model, a note is something the
+/// user wrote and expects to find again unchanged.
+model Note {
+  id          String    @id @default(uuid())
+  workspaceId String    @default("default")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId   String?
+  title       String
+  content     String
+  /// Which device wrote it, so the audit trail and conflict UI can say.
+  createdByDevice String?
+  updatedByDevice String?
+  /// Bumped on every write. The conflict check compares this, not timestamps
+  /// alone — two clocks that disagree must not be able to lose data.
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId, updatedAt])
+  @@index([projectId])
+}
+
+/// A user-facing to-do. Distinct from `Task`, which tracks the agent's own
+/// background work; merging them would put "Researching…" in the same list as
+/// "Buy milk".
+model WorkspaceTask {
+  id          String    @id @default(uuid())
+  workspaceId String    @default("default")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId   String?
+  title       String
+  description String?
+  /// open | done
+  status      String    @default("open")
+  /// low | normal | high
+  priority    String    @default("normal")
+  dueAt       DateTime?
+  /// JSON array of { id, title, done }.
+  subtasks    String?
+  completedAt DateTime?
+  createdByDevice String?
+  updatedByDevice String?
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([dueAt])
+  @@index([projectId])
+}
+
+model CalendarEvent {
+  id          String    @id @default(uuid())
+  workspaceId String    @default("default")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId   String?
+  title       String
+  notes       String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  allDay      Boolean   @default(false)
+  createdByDevice String?
+  updatedByDevice String?
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId, startsAt])
+}
+
+/// The incremental change log every device reads to catch up.
+///
+/// Devices never re-download the workspace; they ask for everything after the
+/// sequence number they last saw. `seq` is an autoincrementing integer for
+/// exactly that reason — it is the cursor.
+model SyncEvent {
+  seq         Int       @id @default(autoincrement())
+  /// Client-generated, so a retried delivery is recognised and dropped rather
+  /// than applied twice.
+  eventId     String    @unique
+  workspaceId String    @default("default")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deviceId    String?
+  entityType  String
+  entityId    String
+  /// created | updated | deleted
+  operation   String
+  payload     String
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, seq])
+}
+
+/// One remote command, from the device that asked to the device that runs it.
+model RemoteAction {
+  id             String    @id @default(uuid())
+  workspaceId    String    @default("default")
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  originDeviceId String?
+  originDevice   Device?   @relation("ActionOrigin", fields: [originDeviceId], references: [id], onDelete: SetNull)
+  targetDeviceId String?
+  targetDevice   Device?   @relation("ActionTarget", fields: [targetDeviceId], references: [id], onDelete: SetNull)
+  /// The registry name, e.g. "system.openApplication".
+  action         String
+  params         String    @default("{}")
+  /// queued | planning | waiting_for_permission | waiting_for_input
+  /// | executing | completed | failed | cancelled
+  state          String    @default("queued")
+  /// JSON { param, question, choices } while state is waiting_for_input —
+  /// the question the executor stopped to ask, and what the phone may answer.
+  prompt         String?
+  /// Human sentence for the phone's execution card.
+  statusText     String?
+  /// JSON array of { at, text } — the live step list.
+  steps          String    @default("[]")
+  result         String?
+  error          String?
+  conversationId String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([workspaceId, state])
+  @@index([targetDeviceId, state])
+}
+
+/// What Sakhi did, and which device asked for it. Kept because this app can
+/// drive the operating system: a capability like that without a record of its
+/// use is not something a person can reasonably supervise.
+model AuditLog {
+  id          String    @id @default(uuid())
+  workspaceId String    @default("default")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deviceId    String?
+  deviceName  String?
+  /// action | pairing | permission | sync | device
+  kind        String    @default("action")
+  summary     String
+  detail      String?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+}

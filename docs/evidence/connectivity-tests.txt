@@ -1,0 +1,42 @@
+
+> sakhi-ai-ui@1.0.0 test:conn
+> npm --prefix server run test:conn
+
+
+> eva-server@1.0.0 test:conn
+> node --import ./src/__tests__/isolate.mjs --import tsx --test --test-timeout=60000 --test-reporter=spec src/__tests__/pairing.test.ts src/__tests__/secure-channel.test.ts src/__tests__/mobile-connect.test.ts
+
+✔ mobile app list creates four separate desktop launches without a model (23.5658ms)
+✔ compound workflows and an ordinary single app keep their existing routing (14.0481ms)
+✔ one phone cannot answer another phones permission prompt (15.9053ms)
+  phones  encrypted channel on :49670
+✔ LAN pairing binds the claimant, persists no plaintext credential, and reconnects until revoked (687.6428ms)
+✔ cancelled and expired invitations fail closed (173.4849ms)
+✔ LAN claim attempts are rate limited across encrypted sessions (61.051ms)
+✔ a request travels encrypted, arrives intact, and is answered (193.9013ms)
+✔ a forwarded request is never mistaken for the desktop, and cannot carry the desktop's credential (19.9896ms)
+✔ a machine that is not the paired desktop gets nothing: no token, no request, no retry in the clear (65.3882ms)
+✔ someone relaying the traffic sees only ciphertext, and cannot change it unnoticed (81.0333ms)
+✔ a captured request cannot be replayed, and a reply cannot be swapped onto another request (68.6354ms)
+✔ records made for one session, direction or type do not open as another (10.6578ms)
+✔ only the API is reachable through the channel, and nothing but the channel is reachable from the network (47.4696ms)
+✔ the desktop's private key is sealed on disk, and the same identity comes back after a restart (22.1672ms)
+✔ a session the desktop has forgotten is re-established, without the request being lost or sent in the clear (32.7551ms)
+✔ an event stream comes through the channel, with the token in a header and nothing in a URL (170.2611ms)
+✔ a stream opened by a token that later stops being valid is closed without waiting for a new request (46.8855ms)
+✔ a stream without a valid token delivers the API's refusal and no events (14.7863ms)
+✔ a socket is bridged with its token in a header; frames are encrypted both ways; revocation closes it (98.4099ms)
+✔ with the secure fetch installed, the desktop is only ever reached through the channel, and plain HTTP to the network is refused (19.7937ms)
+✔ the channel's own records carry no credential, even when the app decorates every request to the computer (192.841ms)
+✔ an encrypted socket can be listened to for its close, like the socket it stands in for (17.5501ms)
+✔ a device token is read from the Authorization header only — never from a URL (2.5356ms)
+✔ a device session expires when unused, and a revoked device does not authenticate (1.7344ms)
+✔ the protocol file is identical on both sides (1.0192ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8888.9475

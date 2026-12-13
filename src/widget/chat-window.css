@@ -1,0 +1,621 @@
+/* src/widget/chat-window.css — Bottom-left floating Side Chat with single-click left-edge hide arrow */
+
+.sakhi-side-host,
+.sakhi-side-host * {
+  box-sizing: border-box;
+}
+
+.sakhi-side-host {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  width: 340px;
+  height: 380px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  z-index: 9500;
+  pointer-events: none;
+}
+
+.sakhi-side-host.is-standalone {
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  padding: 6px;
+}
+
+.sakhi-side-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-card-sm);
+  pointer-events: auto;
+  transform: translateX(0);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sakhi-side-shell.is-edge-hidden {
+  transform: translateX(calc(-100% - 28px));
+  pointer-events: none;
+}
+
+.sakhi-side-shell .sakhi-chat-panel--side { transition: opacity 180ms ease; }
+.sakhi-side-shell.is-edge-hidden .sakhi-chat-panel--side { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sakhi-side-shell,
+  .sakhi-side-shell.is-edge-hidden { transform: none; transition: none; }
+}
+
+.sakhi-edge-arrow-tab {
+  position: fixed;
+  left: 0;
+  bottom: 24px;
+  width: 18px;
+  height: 40px;
+  padding: 0 2px 0 0;
+  border-radius: 0 var(--r-thumb) var(--r-thumb) 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-left: 0;
+  background: var(--inset);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-100%);
+  box-shadow: none;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, background 140ms ease, width 140ms ease;
+}
+
+.sakhi-edge-arrow-tab.is-visible {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+ .sakhi-edge-arrow-tab[data-edge="right"] { left: auto; right: 0; border-radius: var(--r-thumb) 0 0 var(--r-thumb); border-left: 1px solid var(--divider); border-right:0; }
+.sakhi-edge-arrow-tab[data-edge="right"] svg { transform:rotate(180deg); }
+.sakhi-edge-arrow-tab:hover {
+  width: 24px;
+  background: var(--card);
+}
+
+.sakhi-edge-arrow-tab:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.sakhi-side-host:not(.is-standalone) .sakhi-edge-arrow-tab { position: absolute; }
+.sakhi-side-host :is(.chat-hdr,.sakhi-edge-arrow-tab) { touch-action: none; cursor: grab; -webkit-app-region: no-drag; }
+
+/* Centered Search / Quick Ask */
+.sakhi-side-host:not(.is-quick-ask) .spotlight-ask-root {
+  display: none !important;
+}
+
+.sakhi-side-host.is-quick-ask:not(.is-standalone) {
+  left: var(--quick-left, max(5vw, calc(50vw - 280px))) !important;
+  top: var(--quick-top, 22vh) !important;
+  bottom: auto !important;
+  width: min(560px, 90vw) !important;
+  height: auto !important;
+  max-height: 70vh;
+}
+
+.spotlight-drag {
+  min-width: 34px;
+  min-height: 34px;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+.spotlight-drag:active { cursor: grabbing; }
+
+.sakhi-chat-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  place-items: end;
+  width: 34px;
+  height: 34px;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #aaa);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.is-quick-ask .sakhi-chat-resize { display: none; }
+
+.sakhi-side-host.is-quick-ask.is-standalone {
+  padding: 12px 14px 8px;
+}
+
+.sakhi-side-host.is-quick-ask .sakhi-side-shell {
+  display: block;
+  height: auto;
+  border-radius: var(--r-pill);
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+.sakhi-side-host.is-quick-ask .sakhi-chat-panel {
+  display: none !important;
+}
+
+.spotlight-ask-root {
+  width: 100%;
+  display: block;
+}
+
+.spotlight-ask-shell {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform-origin: top center;
+}
+
+@keyframes spotlightResultsIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-results-frame:not([hidden]) {
+    animation: spotlightReducedFade 160ms ease both !important;
+  }
+  @keyframes spotlightReducedFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+.spotlight-outer-close {
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.92);
+  box-shadow: none;
+  cursor: pointer;
+  z-index: 6;
+  transition: transform 140ms ease, color 140ms ease;
+}
+
+.spotlight-outer-close::before {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(24, 26, 32, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  z-index: -1;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.spotlight-outer-close:hover {
+  color: #0b0c10;
+  transform: scale(1.06);
+}
+
+.spotlight-outer-close:hover::before {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+.spotlight-outer-close:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.spotlight-bar-pill {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 6px 18px;
+  border-radius: 999px;
+}
+
+.spotlight-bar-pill,
+.spotlight-results-frame:not([hidden]) {
+  background: #000;
+  border: 1px solid #303030;
+}
+
+.spotlight-search-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.72);
+  flex-shrink: 0;
+}
+
+.spotlight-ask-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #ffffff;
+  font: 500 16px/1.3 var(--font-sf, 'SF Pro Rounded', ui-rounded, system-ui, sans-serif);
+  letter-spacing: -0.012em;
+}
+
+.spotlight-ask-input::placeholder {
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.spotlight-results-frame:not([hidden]) {
+  position: relative;
+  isolation: isolate;
+  border-radius: 24px;
+  overflow: hidden;
+  animation: spotlightResultsIn 160ms ease-out both;
+}
+
+.spotlight-results {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+  background: transparent;
+}
+
+.sakhi-side-host.is-quick-ask:not(.is-standalone) .spotlight-results {
+  max-height: min(340px, 54vh);
+}
+
+.spotlight-group-label {
+  padding: 4px 6px 2px;
+  font: 700 11px/1.25 var(--font-sf, 'SF Pro Rounded', ui-rounded, system-ui, sans-serif);
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+  color: #ffffff;
+}
+
+.spotlight-apps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.spotlight-app-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 6px;
+  border-radius: 14px;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: inherit;
+  cursor: pointer;
+  text-align: center;
+  transition: color 160ms ease;
+}
+
+.spotlight-app-tile.is-active,
+.spotlight-app-tile:hover {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #ffffff;
+}
+
+.spotlight-app-tile.is-active .spotlight-app-logo,
+.spotlight-app-tile:hover .spotlight-app-logo {
+  transform: scale(1.18);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.48));
+}
+
+.spotlight-app-tile:focus-visible {
+  outline: none;
+}
+
+.spotlight-app-tile:focus-visible .spotlight-app-logo {
+  transform: scale(1.14);
+}
+
+.spotlight-app-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
+}
+
+.spotlight-app-img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  display: block;
+}
+
+.spotlight-app-logo :is(svg, img), .spotlight-row-ico svg {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.42));
+}
+
+.spotlight-app-monogram {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #34363d;
+  color: #ffffff;
+  font: 700 16px/1 var(--font-sans, 'SF Pro Rounded', ui-rounded, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spotlight-app-name {
+  width: 100%;
+  font: 500 12px/1.28 var(--font-sf, 'SF Pro Rounded', ui-rounded, system-ui, sans-serif);
+  letter-spacing: -0.004em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.spotlight-result-row {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #ffffff;
+  text-shadow: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spotlight-result-row.is-active,
+.spotlight-result-row:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.spotlight-result-row.is-active .spotlight-row-sub,
+.spotlight-result-row:hover .spotlight-row-sub {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.spotlight-result-row.is-active .spotlight-row-badge,
+.spotlight-result-row:hover .spotlight-row-badge {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.spotlight-row-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.spotlight-row-ico.is-colored {
+  background: transparent;
+}
+
+.spot-color-ico {
+  display: block;
+}
+
+.spotlight-sakhi-real-logo {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  display: block;
+  filter: brightness(0) invert(1);
+}
+
+.spotlight-result-row.is-active .spotlight-row-ico,
+.spotlight-result-row:hover .spotlight-row-ico {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.spotlight-result-row.is-active .spotlight-row-ico.is-colored,
+.spotlight-result-row:hover .spotlight-row-ico.is-colored {
+  background: transparent;
+  transform: scale(1.06);
+}
+
+.spotlight-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.spotlight-row-name {
+  font: 600 13.5px/1.26 var(--font-sf, 'SF Pro Rounded', ui-rounded, system-ui, sans-serif);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spotlight-row-sub {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: -0.003em;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spotlight-row-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font: 600 11px/1.1 var(--font-sf, 'SF Pro Rounded', ui-rounded, system-ui, sans-serif);
+  color: rgba(255, 255, 255, 0.84);
+  flex-shrink: 0;
+}
+
+.spotlight-row-badge:empty {
+  display: none;
+}
+
+.spotlight-status:not([hidden]) {
+  margin: 0;
+  padding-inline: 10px;
+  font-size: 12px;
+  color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 5px #000;
+}
+
+/* ── Dark Glassmorphism Side Chat, Multi-Edge Resizing & Auto-Layout Snap Preview ── */
+.sakhi-chat-edge-resize {
+  position: absolute;
+  z-index: 8;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.is-quick-ask .sakhi-chat-edge-resize,
+.sakhi-side-shell.is-edge-hidden .sakhi-chat-edge-resize {
+  display: none;
+}
+
+.sakhi-chat-edge-resize[data-dir="n"]  { left: 12px; right: 12px; top: -3px; height: 8px; cursor: ns-resize; }
+.sakhi-chat-edge-resize[data-dir="s"]  { left: 12px; right: 24px; bottom: -3px; height: 8px; cursor: ns-resize; }
+.sakhi-chat-edge-resize[data-dir="e"]  { top: 12px; bottom: 24px; right: -3px; width: 8px; cursor: ew-resize; }
+.sakhi-chat-edge-resize[data-dir="w"]  { top: 12px; bottom: 12px; left: -3px; width: 8px; cursor: ew-resize; }
+.sakhi-chat-edge-resize[data-dir="nw"] { left: -4px; top: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
+.sakhi-chat-edge-resize[data-dir="ne"] { right: -4px; top: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
+.sakhi-chat-edge-resize[data-dir="sw"] { left: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
+
+.sakhi-chat-resize {
+  z-index: 9;
+  opacity: 0.45;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.sakhi-side-shell:hover .sakhi-chat-resize,
+.sakhi-chat-resize:hover,
+.sakhi-chat-resize:focus-visible {
+  opacity: 1;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.chat-snap-preview {
+  position: fixed;
+  z-index: 9490;
+  border-radius: 20px;
+  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.40);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 18px 46px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.chat-snap-preview[hidden] {
+  display: none;
+}
+
+.chat-snap-preview-label {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(16, 18, 24, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font: 600 12px/1.2 var(--font-sf, 'SF Pro Rounded', ui-rounded, system-ui, sans-serif);
+  letter-spacing: 0.02em;
+}
+
+.is-standalone .sakhi-edge-arrow-tab.is-visible {
+  top: auto;
+  bottom: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  justify-content: flex-start;
+  transition: none;
+}
+.is-standalone .sakhi-edge-arrow-tab.is-visible[data-edge="right"] { justify-content: flex-end; }
+.is-standalone .sakhi-edge-arrow-tab.is-visible::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 0;
+  width: 18px;
+  border: 1px solid #303030;
+  border-radius: 0 999px 999px 0;
+  background: #000;
+  pointer-events: none;
+}
+.is-standalone .sakhi-edge-arrow-tab.is-visible[data-edge="right"]::before {
+  inset-inline: auto 0;
+  border-radius: 999px 0 0 999px;
+}
+.is-standalone .sakhi-edge-arrow-tab.is-visible > svg {
+  position: relative;
+  margin-inline: 2px;
+}
+.is-standalone .sakhi-edge-arrow-tab.is-visible:hover::before { background: #202020; }

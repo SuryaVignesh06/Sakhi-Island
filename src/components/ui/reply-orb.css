@@ -1,0 +1,25 @@
+.sakhi-reply-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+.sakhi-reply-layout > :first-child { min-width: 0; }
+:root:not(#sk-glass) .assistant-message-card.sakhi-reply-surface {
+  background: #000 !important;
+  border-color: rgb(156 156 164 / .28) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.sakhi-reply-orb {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 34% 24%, #f4f4f6, #a9acb4 38%, #535764 68%, #232529 96%);
+  box-shadow: 0 0 0 1px rgb(156 156 164 / .32);
+}
+.sakhi-reply-orb__canvas { width: 100%; height: 100%; }

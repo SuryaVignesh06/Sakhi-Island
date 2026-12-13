@@ -1,0 +1,15 @@
+sakhi-chat-chart {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+sakhi-chat-chart > div { position: relative; min-width: 0; height: 175px; }
+sakhi-chat-chart summary { cursor: pointer; font-size: 12px; color: rgba(255, 255, 255, 0.72); }
+sakhi-chat-chart table { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
+sakhi-chat-chart pre { white-space: pre-wrap; overflow-wrap: anywhere; }

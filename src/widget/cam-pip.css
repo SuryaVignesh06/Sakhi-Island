@@ -1,0 +1,193 @@
+/* Camera preview and framing controls share the same dark surface in both hosts. */
+html[data-sakhi-cam-pip],
+html[data-sakhi-cam-pip] body {
+  background: transparent !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100%;
+  height: 100%;
+}
+
+.cam-pip-root {
+  --cam-text: #f4f4f5;
+  color-scheme: dark;
+  position: relative;
+  width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--cam-text);
+  font: 500 12px/1.25 var(--font-mono, monospace);
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.cam-pip-browser-portal {
+  position: fixed;
+  left: 28px;
+  bottom: 28px;
+  z-index: 9500;
+  pointer-events: auto;
+}
+
+.cam-pip-frame {
+  position: relative;
+  flex: none;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24), 0 0 16px 3px rgba(0, 0, 0, 0.58);
+  border-radius: var(--cam-frame-corner, 12px);
+  cursor: grab;
+  touch-action: none;
+}
+.cam-pip-frame[data-shape="circle"] { border-radius: 50%; }
+.cam-pip-frame:active { cursor: grabbing; }
+.cam-pip-frame.is-reframing {
+  cursor: move;
+  outline: 1px dashed rgba(255, 255, 255, 0.75);
+  outline-offset: 3px;
+}
+
+.cam-pip-video {
+  display: none;
+}
+
+.cam-pip-preview {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.cam-pip-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  color: #c5c5cc;
+  background: #0c0c0e;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.cam-pip-root [hidden] { display: none; }
+
+.cam-pip-panel {
+  z-index: 1;
+  display: grid;
+  align-self: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 18px;
+  background: #000;
+  border: 1px solid #303030;
+  color: var(--cam-text);
+}
+.cam-pip-root:not(.is-reframing) .cam-pip-panel { border-radius: var(--r-pill); }
+
+.cam-pip-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(34px, auto) minmax(52px, auto) minmax(34px, auto);
+  align-items: center;
+  gap: 4px;
+}
+
+.cam-pip-mirror { display: inline-flex; align-items: center; justify-content: center; }
+
+.cam-pip-btn {
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--r-pill);
+  border: 1px solid #fff;
+  background: #fff;
+  color: #000;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 160ms cubic-bezier(.2,.8,.2,1);
+}
+.cam-pip-btn:hover { background: #dedede; }
+.cam-pip-btn:active { transform: scale(.94); }
+.cam-pip-btn:is([aria-pressed="true"], [aria-expanded="true"]) { background: #fff; box-shadow: inset 0 -3px 0 #000; }
+#cam-pip-flip[aria-pressed="true"] { background: #dcdcdc; }
+
+.cam-pip-reframe-bar {
+  display: grid;
+  padding: 0 4px 4px;
+  gap: 4px;
+}
+.cam-pip-shapes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.camera-shape-mark {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  flex: 0 0 auto;
+}
+.camera-shape-mark[data-outline="circle"] { border-radius: 50%; }
+.camera-shape-mark[data-outline="wide"] { width: 15px; height: 10px; }
+.cam-pip-range-row {
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+}
+.cam-pip-reframe-bar output { color: #d8d8d8; font-variant-numeric: tabular-nums; }
+.cam-pip-reframe-bar input {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.cam-pip-reframe-bar input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, #fff var(--range-progress, 0%), #393939 var(--range-progress, 0%));
+}
+.cam-pip-reframe-bar input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #000;
+}
+.cam-pip-reframe-bar > span { color: #bcbcc4; }
+.cam-pip-root :is(button, input):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cam-pip-btn { transition: none; }
+  .cam-pip-btn:active { transform: none; }
+}
+
+.cam-pip-reveal {
+  position: fixed;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: var(--r-pill);
+}
+.cam-pip-root.is-preview-hidden { pointer-events: none; }
+.cam-pip-reveal { pointer-events: auto; }
+.cam-pip-root.is-preview-hidden :is(.cam-pip-frame, .cam-pip-panel) {
+  visibility: hidden;
+  pointer-events: none;
+}

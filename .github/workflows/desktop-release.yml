@@ -1,0 +1,121 @@
+name: Desktop release
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_draft:
+        description: Create the v1.0 draft with the tested installers
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.platform }} ${{ matrix.arch }}
+    timeout-minutes: 45
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            arch: x64
+            runner: windows-2025
+            target: win
+            executable: release/win-unpacked/Sakhi.exe
+          - platform: macos
+            arch: arm64
+            runner: macos-15
+            target: mac
+            executable: release/mac-arm64/Sakhi.app/Contents/MacOS/Sakhi
+          - platform: macos
+            arch: x64
+            runner: macos-15-intel
+            target: mac
+            executable: release/mac/Sakhi.app/Contents/MacOS/Sakhi
+          - platform: linux
+            arch: x64
+            runner: ubuntu-24.04
+            target: linux
+            executable: release/linux-unpacked/sakhi-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - name: Install Linux desktop tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox libgtk-3-0t64 libnss3 libasound2t64 libfuse2t64 xdotool tesseract-ocr
+      - run: npm ci
+      - run: npm --prefix server ci
+      - run: npm --prefix server run db:generate
+      - run: npm run build
+      - run: node --test scripts/test-foreground-context.mjs scripts/test-renderer-trust.cjs
+      - name: Package on the target operating system and architecture
+        shell: bash
+        env:
+          SAKHI_ALLOW_MISSING_SPEECH_MODELS: '1'
+        run: npm run pack:${{ matrix.target }}
+      - name: Smoke-test packaged desktop and authenticated backend
+        if: runner.os != 'Linux'
+        run: node scripts/smoke-release.mjs "${{ matrix.executable }}"
+      - name: Smoke-test packaged desktop under X11
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' sh -c 'openbox & node scripts/smoke-release.mjs "$1"' smoke "${{ matrix.executable }}"
+      - name: Verify Windows Island lifecycle and screen reading
+        if: runner.os == 'Windows'
+        env:
+          SAKHI_TEST_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
+        run: |
+          node scripts/test-island-desktop-launch.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/test-widget-screen-read.mjs
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            release/Sakhi-*-windows-*.exe
+            release/Sakhi-*-windows-*.msi
+            release/Sakhi-*-macos-*.dmg
+            release/Sakhi-*-macos-*.zip
+            release/Sakhi-*-linux-*.AppImage
+            release/Sakhi-*-linux-*.deb
+
+  draft:
+    if: inputs.create_draft && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+      - name: Verify deliverables and create draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd installers
+          for pattern in 'Sakhi-*-windows-x64.exe' 'Sakhi-*-windows-x64.msi' 'Sakhi-*-macos-arm64.dmg' 'Sakhi-*-macos-x64.dmg' 'Sakhi-*-macos-arm64.zip' 'Sakhi-*-macos-x64.zip' 'Sakhi-*-linux-x64.AppImage' 'Sakhi-*-linux-x64.deb'; do
+            compgen -G "$pattern" >/dev/null || { echo "Missing: $pattern" >&2; exit 1; }
+          done
+          sha256sum Sakhi-* > SHA256SUMS.txt
+          gh release create v1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title 'Sakhi Desktop v1.0' --notes-file ../docs/DESKTOP_V1_RELEASE.md Sakhi-* SHA256SUMS.txt

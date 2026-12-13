@@ -1,0 +1,11 @@
+PASS: one pairing session and stable QR across countdown polling
+PASS: mobile keeps claimant proof in request bodies through confirmation and collection
+PASS: saved pairing survives reload; chat waits for SSE and ignores other conversations; no browser errors
+PASS: Saki / Hey Saki, one microphone in StrictMode, real AudioWorklet PCM and handoff
+PASS: disabling wake word aborts recognition and releases microphone
+PASS: ending a voice call closes capture immediately and rejects late commands
+PASS: cancelling pending microphone permission cannot reopen capture
+PASS: no microphone during backend outage; Stop cancels late TTS and pauses active playback
+PASS: first clause plays during streaming, decimals stay intact, and a stalled request uses the local system voice
+PASS: Island plays final-only replies and renders the voice bar at 1920×1080
+PASS: immediate Stop feedback, bounded React commits while resizing, 280ms motion, reduced motion

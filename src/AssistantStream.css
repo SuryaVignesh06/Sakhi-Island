@@ -1,0 +1,438 @@
+/* Renderers for Backend Event Protocol v1.
+   Nothing here animates on a timer except the spinner glyphs; every element's
+   presence and state is written by a received event. */
+
+.as-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+/* ─── ASSISTANT MARK ─────────────────────────────────────────────── */
+.as-markrow { display: flex; align-items: center; gap: 8px; }
+
+.as-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  padding: 0;
+  width: 20px;
+  height: 20px;
+}
+.as-mark img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  /* `brightness(0) invert(1)` is the DARK half of `--logo-filter` — it flattens
+     the art to black and then inverts it to white. Hard-coded here, the mark
+     stayed white in light mode, so the spinner in the process header was a
+     white silhouette on a white card. The token carries both halves. */
+  filter: var(--logo-filter);
+  box-shadow: none !important;
+}
+/* Rotates with NO GLOW while a turn is live. Minimized size. */
+.as-mark.is-active img {
+  animation: asSpin 2s linear infinite;
+  filter: brightness(0) invert(1) !important;
+  box-shadow: none !important;
+  drop-shadow: none !important;
+}
+@keyframes asSpin { to { transform: rotate(360deg); } }
+
+.as-agent {
+  font-size: 12px;
+  color: var(--accent-mint);
+  text-transform: capitalize;
+  letter-spacing: 0.02em;
+}
+
+.as-spin { animation: asSpin 900ms linear infinite; }
+
+/* ─── STAGES ─────────────────────────────────────────────────────── */
+.as-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: rgba(var(--ink), 0.035);
+  border: 1px solid var(--border-subtle);
+}
+.as-stage { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
+.as-stage-mark {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin-top: 1px;
+}
+.as-stage.is-done .as-stage-mark { background: var(--accent-mint-pale); color: var(--accent-mint); }
+.as-stage.is-current .as-stage-mark { color: var(--accent-mint); }
+.as-stage.is-done .as-stage-name { color: var(--text-muted); }
+.as-stage.is-current .as-stage-name { color: var(--text-primary); font-weight: 550; }
+.as-stage-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.as-stage-name { font-size: 12.5px; }
+.as-stage-desc { font-size: 11px; color: var(--text-faint); }
+
+/* ─── TOOL CARDS ─────────────────────────────────────────────────── */
+.as-tools { display: flex; flex-direction: column; gap: 7px; }
+
+.as-tool {
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(var(--ink), 0.035);
+  overflow: hidden;
+}
+.as-tool--running { border-color: var(--shine-lit); }
+.as-tool--failed { border-color: var(--status-danger); }
+
+.as-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+}
+.as-tool-head:disabled { cursor: default; }
+
+.as-tool-icon {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: rgba(var(--ink), 0.06);
+  color: var(--text-secondary);
+}
+.as-tool--running .as-tool-icon { background: var(--accent-mint-pale); color: var(--accent-mint); }
+.as-tool--failed .as-tool-icon { background: var(--status-danger-tint); color: var(--status-danger); }
+
+.as-tool-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.as-tool-title {
+  font-size: 13px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-tool-sub {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-tool-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.as-ok { color: var(--accent-mint); }
+.as-bad { color: var(--status-danger); }
+.as-tool-chev { color: var(--text-faint); transition: transform 160ms var(--ease); }
+.as-tool-chev.is-open { transform: rotate(180deg); }
+
+.as-tool-bar { height: 2px; background: rgba(var(--ink), 0.07); }
+.as-tool-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-mint);
+  transition: width 260ms var(--ease);
+}
+
+.as-tool-log {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ─── THINKING ───────────────────────────────────────────────────── */
+.as-think {
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(var(--ink), 0.028);
+  overflow: hidden;
+}
+.as-think-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: left;
+}
+.as-think-head svg:first-child { color: var(--accent-mint); }
+.as-think-head span { flex: 1; }
+.as-think-body {
+  padding: 0 12px 11px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+
+/* ─── TASKS ──────────────────────────────────────────────────────── */
+.as-tasks { display: flex; flex-direction: column; gap: 8px; }
+.as-task {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(var(--ink), 0.035);
+}
+.as-task--failed { border-color: var(--status-danger); }
+.as-task-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+.as-task-title { font-size: 12.5px; color: var(--text-primary); }
+.as-task-pct { font-size: 11.5px; color: var(--text-faint); }
+.as-task-bar { height: 3px; border-radius: 8px; background: rgba(var(--ink), 0.07); overflow: hidden; }
+.as-task-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-mint);
+  transition: width 260ms var(--ease);
+}
+.as-task--failed .as-task-bar span { background: var(--status-danger); }
+.as-task-err { margin-top: 7px; font-size: 11.5px; color: var(--status-danger); }
+
+/* ─── NOTICES + PERMISSIONS ──────────────────────────────────────── */
+.as-notices { display: flex; flex-direction: column; gap: 7px; }
+
+.as-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(var(--ink), 0.035);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.as-notice span { flex: 1; }
+.as-notice button { color: var(--text-faint); }
+.as-notice button:hover { color: var(--text-primary); }
+.as-notice--success { border-color: var(--shine-lit); }
+.as-notice--warn { border-color: var(--status-warning); }
+.as-notice--error { border-color: var(--status-danger); color: var(--status-danger); }
+
+/* This block had lost its selector — it opened straight into `margin: 0 0
+   10px;` at the top level, which is a parse error, not merely a dead rule.
+   esbuild reported it on every build and browsers dropped tokens recovering
+   from it. It is the blockquote callout; the fuller version now lives in
+   markdown.css, and this stays as the base so the file parses cleanly. */
+.as-quote {
+  margin: 0 0 10px;
+  padding: 9px 13px;
+  border-left: 3px solid var(--accent);
+  background: rgba(231, 231, 231, 0.08);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  color: var(--text-primary);
+}
+
+.as-icode {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #2A2A2A;
+  border: 1px solid var(--hairline);
+  color: var(--text-1);
+}
+
+.as-code {
+  margin: 0 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: #171717;
+  overflow: hidden;
+}
+.as-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: #1E1E1E;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.as-code-head button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  transition: color 140ms var(--ease);
+}
+.as-code-head button:hover { color: var(--text-primary); }
+.as-code pre { margin: 0; padding: 14px; overflow-x: auto; background: #171717; }
+.as-code code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #F5F5F5;
+}
+
+.as-tablewrap { margin: 0 0 12px; overflow-x: auto; border-radius: var(--r-md); border: 1px solid var(--border-subtle); }
+.as-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.as-table th,
+.as-table td { padding: 8px 11px; text-align: left; border-bottom: 1px solid var(--border-subtle); }
+.as-table th { color: var(--text-primary); font-weight: 600; background: #1E1E1E; }
+.as-table tr:last-child td { border-bottom: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .as-mark.is-active img,
+  .as-spin { animation: none; }
+  .as-caret { animation: none; opacity: 1; }
+}
+
+/* ─── CLAUDE-STYLE BACKGROUND PROCESS ACCORDION ─────────────────── */
+.as-process-accordion {
+  border-radius: var(--r-md);
+  background: rgba(var(--ink), 0.03);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  margin-bottom: 8px;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.as-process-accordion:hover {
+  border-color: var(--shine-mid);
+}
+
+.as-process-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.15s var(--ease);
+}
+
+.as-process-head:hover {
+  background: rgba(var(--ink), 0.04);
+}
+
+.as-process-head.is-active {
+  color: var(--accent-mint, var(--status-info));
+}
+
+.as-process-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.as-process-title {
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.as-process-badge {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(var(--ink), 0.08);
+  color: var(--text-muted);
+}
+
+.as-process-body {
+  padding: 10px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--hairline);
+  background: rgba(var(--ink), 0.015);
+}
+
+.as-think-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+
+/* ── Speak-this-answer control ─────────────────────────────────────────
+   Reading aloud is on request rather than automatic, so it needs a visible
+   affordance. It sits with the token/duration meta because it is about the
+   finished answer, not about composing a new one. */
+.as-speak {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 3px 9px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s var(--ease), border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.as-speak:hover {
+  color: var(--text-primary);
+  border-color: var(--border-hover);
+  background: var(--bg-hover);
+}
+.as-speak.is-speaking {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.as-speak:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.as-caret {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--text-primary) !important;
+  animation: asBlink 1s steps(2) infinite;
+}
+@keyframes asBlink { 50% { opacity: 0; } }
+
+/* An image placed in a reply on its own line. */
+.as-figure { margin: 12px 0; max-width: min(460px, 100%); }
+.as-figure img { display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--pl-line, rgba(127,127,127,0.2)); }
+.as-figure figcaption { margin-top: 6px; font-size: 12px; color: var(--pl-text-3, #888); }
+
+/* A citation to a research source: a small numbered pill linking to it. */
+.as-cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  vertical-align: 2px;
+  text-decoration: none !important;
+  color: var(--pl-text-2, #a1a1aa);
+  background: var(--pl-surface-3, rgba(127, 127, 127, 0.16));
+  transition: background 120ms ease, color 120ms ease;
+}
+.as-cite:hover { color: #fff; background: #6366f1; }

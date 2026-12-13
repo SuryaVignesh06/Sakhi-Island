@@ -1,0 +1,55 @@
+appId: com.sakhi.desktop
+productName: Sakhi
+directories:
+  app: .release-app
+  output: release
+asar: false
+npmRebuild: false
+files:
+  - '**/*'
+  - '!**/*.map'
+  - '!**/*.tmp*'
+  - '!**/.cache/**'
+  - '!server/**/*'
+extraResources:
+  - from: .release-app/server
+    to: app/server
+    filter:
+      - '**/*'
+      - '!**/*.tmp*'
+      - '!**/.cache/**'
+  - from: .release-app/server/node_modules
+    to: app/server/node_modules
+    filter:
+      - '**/*'
+      - '.prisma/**/*'
+      - '!**/*.tmp*'
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: msiWrapped
+      arch: [x64]
+  signAndEditExecutable: false
+  artifactName: Sakhi-${version}-windows-${arch}.${ext}
+mac:
+  target: [dmg, zip]
+  category: public.app-category.productivity
+  artifactName: Sakhi-${version}-macos-${arch}.${ext}
+  hardenedRuntime: true
+  extendInfo:
+    NSMicrophoneUsageDescription: Sakhi uses the microphone for dictation and voice commands.
+    NSCameraUsageDescription: Sakhi uses the camera for the optional recording preview.
+linux:
+  target: [AppImage, deb]
+  executableName: sakhi-desktop
+  category: Utility
+  synopsis: Desktop AI assistant
+  maintainer: Sakhi maintainers <surya@users.noreply.github.com>
+  artifactName: Sakhi-${version}-linux-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

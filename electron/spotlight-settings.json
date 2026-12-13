@@ -1,0 +1,23 @@
+[
+  {"id":"display","name":"Display","section":"Windows Settings","aliases":"screen monitor brightness resolution scaling night light hdr","uri":"ms-settings:display"},
+  {"id":"sound","name":"Sound","section":"Windows Settings","aliases":"volume audio speaker speakers microphone input output mute","uri":"ms-settings:sound"},
+  {"id":"bluetooth","name":"Bluetooth & devices","section":"Windows Settings","aliases":"bluetooth headphones mouse keyboard pair","uri":"ms-settings:bluetooth"},
+  {"id":"wifi","name":"Wi-Fi","section":"Windows Settings","aliases":"wifi wi-fi wireless network internet","uri":"ms-settings:network-wifi"},
+  {"id":"power","name":"Power & battery","section":"Windows Settings","aliases":"battery saver sleep power plan charging","uri":"ms-settings:powersleep"},
+  {"id":"storage","name":"Storage","section":"Windows Settings","aliases":"disk cleanup space files storage sense","uri":"ms-settings:storagesense"},
+  {"id":"apps","name":"Installed apps","section":"Windows Settings","aliases":"programs uninstall software","uri":"ms-settings:appsfeatures"},
+  {"id":"defaults","name":"Default apps","section":"Windows Settings","aliases":"browser file association default program","uri":"ms-settings:defaultapps"},
+  {"id":"update","name":"Windows Update","section":"Windows Settings","aliases":"update updates security patches","uri":"ms-settings:windowsupdate"},
+  {"id":"accessibility","name":"Accessibility","section":"Windows Settings","aliases":"ease of access accessibility narrator contrast magnifier","uri":"ms-settings:easeofaccess"},
+  {"id":"panel","name":"Control Panel","section":"Windows","aliases":"control panel classic settings","uri":"shell:ControlPanelFolder"},
+  {"id":"panel-programs","name":"Programs and Features","section":"Control Panel","aliases":"installed desktop programs uninstall features","controlPanel":"Microsoft.ProgramsAndFeatures"},
+  {"id":"panel-power","name":"Power Options","section":"Control Panel","aliases":"advanced power plan sleep battery","controlPanel":"Microsoft.PowerOptions"},
+  {"id":"panel-network","name":"Network and Sharing Center","section":"Control Panel","aliases":"network connections adapters ethernet sharing","controlPanel":"Microsoft.NetworkAndSharingCenter"},
+  {"id":"sakhi-voice","name":"Voices","section":"Sakhi Settings","aliases":"sakhi voice kokoro wake word speech tts whisper microphone speaker","page":"voice"},
+  {"id":"sakhi-model","name":"Model","section":"Sakhi Settings","aliases":"sakhi ai model ollama provider api key","page":"ai"},
+  {"id":"sakhi-agents","name":"Agents","section":"Sakhi Settings","aliases":"sakhi agents vision friday edith ultron dume","page":"agents"},
+  {"id":"sakhi-phone","name":"Phone","section":"Sakhi Settings","aliases":"sakhi phone pairing connect device qr","page":"phone"},
+  {"id":"sakhi-utilities","name":"Utilities","section":"Sakhi Settings","aliases":"sakhi shortcuts hotkeys utilities","page":"utilities"},
+  {"id":"sakhi-appearance","name":"Appearance","section":"Sakhi Settings","aliases":"sakhi appearance theme dark glass liquid transparency","page":"appearance"},
+  {"id":"sakhi-privacy","name":"Privacy","section":"Sakhi Settings","aliases":"sakhi privacy security permissions","page":"privacy"}
+]

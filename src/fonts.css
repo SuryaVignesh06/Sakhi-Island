@@ -1,0 +1,51 @@
+/* Sakhi uses a locally bundled Inter Tight variable font. */
+@font-face {
+  font-family: 'Inter Tight';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/inter-tight-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  --font-sf: 'Inter Tight', ui-rounded, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-ui: var(--font-sf);
+  --font-display: var(--font-sf);
+  --font-body: var(--font-sf);
+  --font-sans: var(--font-sf);
+  --font-mono: var(--font-sf);
+  --font-code: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Apple HIG Type Scale (pt/px @ 1x desktop) */
+  --hig-large-title-size: 28px;
+  --hig-large-title-lh: 1.2;
+  --hig-large-title-track: -0.022em;
+
+  --hig-title1-size: 22px;
+  --hig-title1-lh: 1.22;
+  --hig-title1-track: -0.02em;
+
+  --hig-title2-size: 18px;
+  --hig-title2-lh: 1.26;
+  --hig-title2-track: -0.016em;
+
+  --hig-headline-size: 15px;
+  --hig-headline-lh: 1.32;
+  --hig-headline-track: -0.012em;
+
+  --hig-body-size: 15px;
+  --hig-body-lh: 1.42;
+  --hig-body-track: -0.008em;
+
+  --hig-subline-size: 12.5px;
+  --hig-subline-lh: 1.38;
+  --hig-subline-track: -0.004em;
+
+  --hig-footnote-size: 12px;
+  --hig-footnote-lh: 1.35;
+  --hig-footnote-track: 0em;
+
+  --hig-caption-size: 11px;
+  --hig-caption-lh: 1.28;
+  --hig-caption-track: 0.02em;
+}
