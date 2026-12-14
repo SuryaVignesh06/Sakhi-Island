@@ -1248,7 +1248,15 @@ function applyLastWidgetShape() {
   }
 }
 
-function applyIslandWindowBounds(forceSync = false) {
+function islandBoundsSnapshot() {
+  const display = getIslandDisplay();
+  return {
+    ...widget.getBounds(), placementStage: isPlacementDragging,
+    displayId: display.id, displayBounds: display.bounds, workArea: display.workArea,
+  };
+}
+
+function applyIslandWindowBounds(forceSync = false, notifyRenderer = true) {
   if (!widget || widget.isDestroyed()) return;
   const bounds = getIslandWindowBounds();
   const current = widget.getBounds();
@@ -1262,16 +1270,9 @@ function applyIslandWindowBounds(forceSync = false) {
     if (resized && !isPlacementDragging) applyLastWidgetShape();
     forceSync = true;
   }
-  if (forceSync) {
+  if (forceSync && notifyRenderer) {
     try {
-      const display = getIslandDisplay();
-      widget.webContents.send('sakhi:win:boundsSynced', {
-        ...widget.getBounds(),
-        placementStage: isPlacementDragging,
-        displayId: display.id,
-        displayBounds: display.bounds,
-        workArea: display.workArea,
-      });
+      widget.webContents.send('sakhi:win:boundsSynced', islandBoundsSnapshot());
     } catch { }
   }
 }
@@ -1326,6 +1327,13 @@ nativeSupervisor.on('mouseReleased', () => {
   clearTimeout(placementRecoveryTimer);
   placementRecoveryTimer = setTimeout(releasePlacementStage, 240);
 });
+
+nativeSupervisor.on('pointerPressed', (physicalPoint, at) => {
+  if (!widgetReady || !widget || widget.isDestroyed() || !widget.isVisible() || isPlacementDragging || !widgetVisualRect) return;
+  const point = screen.screenToDipPoint(physicalPoint);
+  const { x, y } = widget.getContentBounds();
+  widget.webContents.send('sakhi:win:pointerPressed', { x: point.x - x, y: point.y - y, at });
+});
 function syncPlacementEscapeShortcut(active) {
   if (active && !placementEscapeRegistered) {
     try {
@@ -1349,7 +1357,7 @@ function syncPlacementEscapeShortcut(active) {
   }
 }
 
-ipcMain.on('sakhi:win:setStageFullscreen', (event, on, point) => {
+ipcMain.onSync('sakhi:win:setStageFullscreen', (event, on, point) => {
   if (!widget || widget.isDestroyed() || event.sender !== widget.webContents) return;
   if (!on || !isPlacementDragging) clearTimeout(placementRecoveryTimer);
   if (on) {
@@ -1372,7 +1380,7 @@ ipcMain.on('sakhi:win:setStageFullscreen', (event, on, point) => {
     dragStartOsCursorKey = '';
   }
   syncPlacementEscapeShortcut(isPlacementDragging);
-  applyIslandWindowBounds(true);
+  applyIslandWindowBounds(true, !isPlacementDragging);
   if (isPlacementDragging) {
     try {
       const [width, height] = widget.getContentSize();
@@ -1388,6 +1396,7 @@ ipcMain.on('sakhi:win:setStageFullscreen', (event, on, point) => {
   }
   syncWidgetMouseInput();
   syncWidgetVisibility();
+  return islandBoundsSnapshot();
 });
 
 ipcMain.on('sakhi:win:setPlacement', (event, placement) => {
@@ -2585,9 +2594,19 @@ ipcMain.on('sakhi:win:expandWisprNotes', (event, open) => {
     compactWisprBounds.delete(wisprWin);
   }
 });
-ipcMain.on('sakhi:win:setWisprRegion', (event, rects) => {
+function setWisprInput(allowInput) {
+  if (allowInput) wisprWin.setIgnoreMouseEvents(false);
+  else wisprWin.setIgnoreMouseEvents(true, { forward: true });
+}
+
+ipcMain.on('sakhi:win:setWisprMouseInput', (event, on) => {
+  if (!wisprWin || wisprWin.isDestroyed() || event.sender !== wisprWin.webContents || process.platform === 'linux') return;
+  setWisprInput(on === true);
+});
+
+ipcMain.on('sakhi:win:setWisprRegion', (event, rects, hits) => {
   if (!wisprWin || wisprWin.isDestroyed() || event.sender !== wisprWin.webContents ||
-    !Array.isArray(rects) || rects.length > 4) return;
+    !Array.isArray(rects) || rects.length > 4 || !Array.isArray(hits) || hits.length > 4) return;
   const [width, height] = wisprWin.getContentSize();
   const clamped = rects
     .filter(r => r && [r.x, r.y, r.width, r.height].every(v => Number.isFinite(Number(v))))
@@ -2600,14 +2619,19 @@ ipcMain.on('sakhi:win:setWisprRegion', (event, rects) => {
     })
     .filter(r => r.width > 0 && r.height > 0);
   try {
-    if (clamped.length > 0) {
+    if (clamped.length > 0 && process.platform !== 'darwin') {
       wisprWin.setShape(clamped);
-      wisprWin.setIgnoreMouseEvents(false);
-    } else {
-      wisprWin.setIgnoreMouseEvents(true, { forward: true });
     }
+    if (process.platform === 'linux') {
+      setWisprInput(clamped.length > 0);
+      return;
+    }
+    const point = screen.getCursorScreenPoint();
+    const bounds = wisprWin.getContentBounds();
+    const x = point.x - bounds.x, y = point.y - bounds.y;
+    setWisprInput(hits.some(rect => rect && x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height));
   } catch (error) {
-    wisprWin.setIgnoreMouseEvents(true, { forward: true });
+    setWisprInput(false);
     logger.recordError('wispr:shape', error);
   }
 });
@@ -3478,7 +3502,7 @@ ipcMain.handle('sakhi:win:getDisplay', () => {
 
 function protectSakhiWindow(win) {
   try {
-    if (win && !win.isDestroyed()) {
+    if (win && !win.isDestroyed() && win !== recording?.inkWindow) {
       win.setContentProtection(true);
       win.__sakhiProtected = true;
     }
@@ -5566,6 +5590,8 @@ ipcMain.handle('record:ink:set', (event, tool) => {
   cancelCircleSelection();
   session.inkWindow = win;
   // The recorded display captures the marks. The protected Island sits above the drawing surface.
+  win.setContentProtection(false);
+  win.__sakhiProtected = false;
   win.setAlwaysOnTop(true, 'screen-saver', 0);
   addOverlayRecovery(win, () => {
     if (recording !== session || session.inkWindow !== win) return false;

@@ -167,11 +167,12 @@ const sakhiBridge = {
       return () => ipcRenderer.removeListener('sakhi:win:boundsSynced', h);
     },
     setPlacement: (placement) => ipcRenderer.send('sakhi:win:setPlacement', placement || {}),
-    setStageFullscreen: (bool, point) => ipcRenderer.send('sakhi:win:setStageFullscreen', Boolean(bool), point),
+    setStageFullscreen: (bool, point) => ipcRenderer.sendSync('sakhi:win:setStageFullscreen', Boolean(bool), point),
     setFocusable: (bool) => ipcRenderer.send('sakhi:win:setFocusable', Boolean(bool)),
     focus: () => ipcRenderer.send('sakhi:win:focus'),
     expandWisprNotes: (open) => ipcRenderer.send('sakhi:win:expandWisprNotes', Boolean(open)),
-    setWisprRegion: (rects) => ipcRenderer.send('sakhi:win:setWisprRegion', rects),
+    setWisprRegion: (rects, hits) => ipcRenderer.send('sakhi:win:setWisprRegion', rects, hits),
+    setWisprMouseInput: (on) => ipcRenderer.send('sakhi:win:setWisprMouseInput', Boolean(on)),
     setWisprFocusable: (bool) => ipcRenderer.send('sakhi:win:setWisprFocusable', Boolean(bool)),
     refreshWisprBackdrop: () => ipcRenderer.send('sakhi:win:refreshWisprBackdrop'),
     onWisprAppearance: (fn) => {
@@ -183,6 +184,11 @@ const sakhiBridge = {
       const listener = (_event, point) => fn(point);
       ipcRenderer.on('sakhi:win:cursor', listener);
       return () => ipcRenderer.removeListener('sakhi:win:cursor', listener);
+    },
+    onDesktopPress: (fn) => {
+      const listener = (_event, point) => fn(point);
+      ipcRenderer.on('sakhi:win:pointerPressed', listener);
+      return () => ipcRenderer.removeListener('sakhi:win:pointerPressed', listener);
     },
     wisprReady: () => ipcRenderer.send('sakhi:win:wisprReady'),
     moveWispr: (dx, dy, persist = false) => ipcRenderer.send('sakhi:win:moveWispr', Number(dx) || 0, Number(dy) || 0, Boolean(persist))

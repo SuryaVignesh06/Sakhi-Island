@@ -16,6 +16,7 @@ const HelperMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('foreground'), ...foregroundFields }),
   z.object({ t: z.literal('foreground_reply'), reqId: z.string(), ...foregroundFields }),
   z.object({ t: z.literal('mouse_released') }),
+  z.object({ t: z.literal('pointer_pressed'), point: foregroundFields.point.unwrap(), at: z.number().int().positive() }),
   z.object({
     t: z.literal('incoming_call'), app: z.string().min(1).max(128),
     id: z.string().uuid().or(z.string().regex(/^[a-f0-9]{32}$/)).optional(),
@@ -330,6 +331,9 @@ class NativeSupervisor extends EventEmitter {
       }
       case 'mouse_released':
         this.emit('mouseReleased');
+        break;
+      case 'pointer_pressed':
+        this.emit('pointerPressed', msg.point, msg.at);
         break;
       case 'incoming_call':
         this.emit('incomingCall', msg);

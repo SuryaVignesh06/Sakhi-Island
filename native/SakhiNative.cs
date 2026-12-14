@@ -2100,6 +2100,22 @@ namespace SakhiNative
         private IntPtr _hwnd;
         private NativeMethods.WndProc _wndProcDelegate;
         private NativeMethods.WinEventProc _foregroundCallback;
+        private NativeMethods.LowLevelKeyboardProc _mouseCallback;
+        private IntPtr _mouseHook;
+
+        private IntPtr ObserveMouse(int code, IntPtr message, IntPtr data)
+        {
+            const int leftButtonDown = 0x0201;
+            if (code >= 0 && message.ToInt64() == leftButtonDown)
+            {
+                // MSLLHOOKSTRUCT starts with the desktop position in physical pixels.
+                var point = (NativeMethods.POINT)Marshal.PtrToStructure(data, typeof(NativeMethods.POINT));
+                long pressedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                ThreadPool.QueueUserWorkItem(_ => Program.SendJson(string.Format(
+                    "{{\"t\":\"pointer_pressed\",\"point\":{{\"x\":{0},\"y\":{1}}},\"at\":{2}}}", point.X, point.Y, pressedAt)));
+            }
+            return NativeMethods.CallNextHookEx(_mouseHook, code, message, data);
+        }
 
         public void Run()
         {
@@ -2117,6 +2133,8 @@ namespace SakhiNative
                 NativeMethods.AddClipboardFormatListener(_hwnd);
             }
             PttHook.Install();
+            _mouseCallback = ObserveMouse;
+            _mouseHook = NativeMethods.SetWindowsHookEx(14 /* WH_MOUSE_LL */, _mouseCallback, NativeMethods.GetModuleHandle(null), 0);
             _foregroundCallback = (hook, kind, window, objectId, childId, thread, time) =>
             {
                 try { if (ForegroundChanged != null) ForegroundChanged(window); } catch {}
@@ -2131,6 +2149,7 @@ namespace SakhiNative
             }
 
             PttHook.Uninstall();
+            if (_mouseHook != IntPtr.Zero) NativeMethods.UnhookWindowsHookEx(_mouseHook);
             if (foregroundHook != IntPtr.Zero) NativeMethods.UnhookWinEvent(foregroundHook);
             if (_hwnd != IntPtr.Zero)
             {

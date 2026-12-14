@@ -57,6 +57,8 @@ let smoothRms = 0;
 let finalAbort = null;
 let isWisprWin = false;
 let lastRegion = '';
+let wisprHitRects = [];
+let lastWisprMouseInput;
 let lastBarKey = '';
 let wisprBackdrop = null;
 let glassPanelOpen = false;
@@ -153,7 +155,8 @@ function trimSilence16k(pcm, threshold = 0.0015) {
 function syncWisprRegion() {
   if (!isWisprWin || !domRefs) return;
   const rects = [];
-  const addRect = (r, pad = 0) => {
+  const hits = [];
+  const pushRect = (list, r, pad) => {
     if (!r || r.right <= r.left || r.bottom <= r.top) return;
     const x = Math.max(0, Math.floor(r.left - pad));
     const y = Math.max(0, Math.floor(r.top - pad));
@@ -161,11 +164,16 @@ function syncWisprRegion() {
     const bottom = Math.min(innerHeight, Math.ceil(r.bottom + pad));
     const width = right - x;
     const height = bottom - y;
-    if (width > 0 && height > 0) rects.push({ x, y, width, height });
+    if (width > 0 && height > 0) list.push({ x, y, width, height });
+  };
+  const addRect = (bounds, hitPad, paintPad) => {
+    pushRect(hits, bounds, hitPad);
+    pushRect(rects, bounds, paintPad);
   };
 
   if (draggingDock) {
     rects.push({ x: 0, y: 0, width: innerWidth, height: innerHeight });
+    hits.push(rects[0]);
   } else if (wisprState.open) {
     const sidebarRect = domRefs.sidebar.getBoundingClientRect();
     const expanded = domRefs.sidebar.classList.contains('is-expanded');
@@ -181,14 +189,14 @@ function syncWisprRegion() {
         top: hasSidebar ? Math.min(trayRect.top, sidebarRect.top) : trayRect.top,
         right: hasSidebar ? Math.max(trayRect.right, sidebarRect.right) : trayRect.right,
         bottom: Math.max(trayRect.bottom, hasSidebar ? sidebarRect.bottom : 0, eqRect ? eqRect.bottom : 0)
-      }, 12);
+      }, 7, 26);
     } else if (expanded) {
       addRect({
         left: sidebarRect.left,
         top: sidebarRect.top,
         right: sidebarRect.right,
         bottom: Math.max(sidebarRect.bottom, eqRect ? eqRect.bottom : sidebarRect.bottom)
-      }, 10);
+      }, 6, 24);
     } else {
       // Idle collapsed vertical edge handle
       addRect({
@@ -196,19 +204,29 @@ function syncWisprRegion() {
         top: sidebarRect.top,
         right: sidebarRect.right,
         bottom: sidebarRect.bottom
-      }, 8);
+      }, 6, 16);
     }
 
     if (!domRefs.popup.hidden) {
       // Use getBoundingClientRect() so CSS `translate: 0 -50%` is respected and the top of the card is never clipped
-      addRect(domRefs.popup.getBoundingClientRect(), 2);
+      addRect(domRefs.popup.getBoundingClientRect(), 1, 48);
     }
   }
 
-  const key = JSON.stringify(rects);
+  const key = JSON.stringify([rects, hits]);
   if (key === lastRegion) return;
   lastRegion = key;
-  window.sakhi?.win?.setWisprRegion?.(rects);
+  wisprHitRects = hits;
+  lastWisprMouseInput = undefined;
+  window.sakhi?.win?.setWisprRegion?.(rects, hits);
+}
+
+function reportWisprMouseInput(event) {
+  const hit = draggingDock || Boolean(event && wisprHitRects.some(({ x, y, width, height }) =>
+    event.clientX >= x && event.clientX < x + width && event.clientY >= y && event.clientY < y + height));
+  if (hit === lastWisprMouseInput) return;
+  lastWisprMouseInput = hit;
+  window.sakhi?.win?.setWisprMouseInput?.(hit);
 }
 
 export function getWisprState() {
@@ -1244,6 +1262,7 @@ function ensureDom() {
     regions.observe(domRefs.popup);
     domRefs.dock?.addEventListener('transitionend', syncWisprRegion);
     window.addEventListener('pagehide', () => regions.disconnect(), { once: true });
+    window.addEventListener('mousemove', reportWisprMouseInput, { passive: true });
 
     // Allow selecting/editing inside Text & Notes textareas without stealing focus when idle
     [domRefs.popupText, domRefs.notesText, domRefs.keyPoints, ...barRoot.querySelectorAll('.wispr-choice summary, #wispr-notes-focus input')].forEach(area => {

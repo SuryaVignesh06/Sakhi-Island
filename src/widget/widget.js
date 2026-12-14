@@ -1166,17 +1166,27 @@ export function initWidget(container = document.body) {
     }
   });
 
-  // Capture the press before a control can replace the shell contents.
-  window.addEventListener('pointerdown', event => {
+  function dismissIslandFromOutside() {
     if (!islandSettings.dismissOnOutsideClick) return;
     if (document.documentElement.classList.contains('island-positioning')) return;
-    if (Date.now() - lastExpandedAt < 450) return;
     if (isRecorderPage() || ['idle', 'now-playing', 'calendar'].includes(state.currentPage) || state.pinned) return;
     if (state.voiceBar.pencilActive || state.voiceBar.circledBounds) return;
-    const path = event.composedPath();
-    if (path.includes(shellEl) || event.target?.closest?.('#planner-screen-overlay, #eg-root, #wispr-flow-root, .mp-root')) return;
     go('idle');
+  }
+
+  const islandAuxiliary = '#planner-screen-overlay, #eg-root, #wispr-flow-root, .mp-root';
+  window.addEventListener('pointerdown', event => {
+    if (event.composedPath().includes(shellEl) || event.target?.closest?.(islandAuxiliary)) return;
+    dismissIslandFromOutside();
   }, true);
+  // A click-through window never receives the desktop's pointerdown event.
+  window.sakhi?.win?.onDesktopPress?.(({ x, y, at }) => {
+    if (at < lastExpandedAt) return;
+    const { left, top, right, bottom } = shellEl.getBoundingClientRect();
+    if (x >= left && x <= right && y >= top && y <= bottom) return;
+    if (document.elementFromPoint(x, y)?.closest(islandAuxiliary)) return;
+    dismissIslandFromOutside();
+  });
 
   window.sakhi?.app?.onCollapse?.((toggle) => {
     if (toggle === false) {
@@ -4418,26 +4428,27 @@ async function updateRecordingInk(tool) {
 
 function renderRecordingInkTools() {
   const { kind, color } = state.recordInkTool;
+  const recordingNow = state.recordPhase === 'recording';
   return `
-    <div class="recording-options" role="group" aria-label="Screen drawing">
-      <div class="recording-shapes" role="group" aria-label="Drawing tool">
+    <div class="recording-options recording-pencil-kit" role="group" aria-label="Screen drawing">
+      <div class="recording-markers" role="group" aria-label="Drawing tool">
         ${Object.entries({ pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser' }).map(([key, label]) =>
-          `<button type="button" id="rec-ink-${key}" class="recording-flat-button" data-ink-kind="${key}" aria-pressed="${key === kind}">${label}</button>`).join('')}
+          `<button type="button" id="rec-ink-${key}" class="recording-marker" data-ink-kind="${key}" aria-pressed="${key === kind}"><span class="recording-marker-tip" style="--tip-color:${color}" aria-hidden="true"></span><span>${label}</span></button>`).join('')}
       </div>
       <div class="recording-ink-colors" role="group" aria-label="Ink color">
         ${['White', 'Red', 'Yellow', 'Green', 'Blue'].map((label, index) =>
           `<button type="button" id="rec-ink-color-${index}" class="recording-flat-button recording-ink-swatch" data-ink-color="${INK_COLORS[index]}" style="--ink-swatch:${INK_COLORS[index]}" aria-label="${label}" aria-pressed="${color === INK_COLORS[index]}" ${kind === 'eraser' ? 'disabled' : ''}></button>`).join('')}
       </div>
-      <div class="recording-option-row">
+      ${recordingNow ? `<div class="recording-option-row">
         <button type="button" id="rec-ink-clear" class="recording-flat-button" ${state.recordInkActive ? '' : 'disabled'}>Clear all</button>
         <button type="button" id="rec-ink-toggle" class="recording-flat-button">${state.recordInkActive ? 'Stop drawing' : 'Draw on screen'}</button>
-      </div>
+      </div>` : '<p class="recording-ink-hint">Choose a tool now. Draw once recording starts.</p>'}
     </div>`;
 }
 
 function renderRecordingControls() {
   const settings = state.currentPage === 'recorder-settings';
-  const inkSettings = settings && state.recordInkPanel && state.recordPhase === 'recording';
+  const inkSettings = settings && state.recordInkPanel && ['idle', 'recording'].includes(state.recordPhase);
   const { recordPhase, recordCam, recordMic, recordCamShape, recordRequestPending } = state;
   const busy = recordPhase === 'saving' || recordRequestPending;
   const command = { idle: 'Start', starting: 'Cancel', recording: 'Stop', paused: 'Stop', saving: 'Saving…' }[recordPhase];
@@ -4453,7 +4464,7 @@ function renderRecordingControls() {
         <button id="record-toggle-btn" class="recording-flat-button record-command" type="button" ${busy ? 'disabled' : ''}>
           ${icon(recordPhase === 'idle' ? 'video' : 'square', { size: 15 })} ${command}
         </button>
-        ${recordPhase === 'recording' ? `<button id="rec-pencil-btn" class="recording-flat-button" type="button" aria-label="Drawing tools" aria-expanded="${inkSettings}">${icon('pencil', { size: 16 })}</button>` : ''}
+        ${['idle', 'recording'].includes(recordPhase) ? `<button id="rec-pencil-btn" class="recording-flat-button" type="button" aria-label="Drawing tools" aria-expanded="${inkSettings}">${icon('pencil', { size: 16 })}</button>` : ''}
         <button id="rec-settings-btn" class="recording-flat-button" type="button" aria-label="Recording settings" aria-expanded="${settings && !inkSettings}">${icon('settings', { size: 16 })}</button>
       </div>
       ${inkSettings ? renderRecordingInkTools() : settings ? `
@@ -4506,10 +4517,11 @@ function attachRecordingControls() {
         kind: button.dataset.inkKind ?? state.recordInkTool.kind,
         color: button.dataset.inkColor ?? state.recordInkTool.color,
       };
-      if (state.recordInkActive) void updateRecordingInk(tool);
+      if (state.recordInkActive) void updateRecordingInk(tool).then(() => document.getElementById(button.id)?.focus({ preventScroll: true }));
       else {
         state.recordInkTool = tool;
         refreshRecordingControls();
+        document.getElementById(button.id)?.focus({ preventScroll: true });
       }
     };
   }

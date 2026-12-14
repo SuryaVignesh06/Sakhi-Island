@@ -78,8 +78,37 @@ try {
     document.hasFocus = previous;
   });
   assert.equal(await home.count(), 1, 'Losing focus alone keeps the Island page open');
-  await island.keyboard.press('Escape');
+  await app.evaluate(({ BrowserWindow }) => {
+    const widget = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/dist/widget.html'));
+    widget.webContents.send('sakhi:win:pointerPressed', { x: -60, y: 240, at: Date.now() });
+  });
   await island.locator('#mascot-trigger').waitFor();
+  await island.waitForFunction(() => document.querySelector('#island-shell').dataset.page === 'idle' && !document.querySelector('#island-shell').dataset.morphing);
+
+  const beforeDrag = await island.evaluate(() => {
+    const shell = document.querySelector('#island-shell');
+    const rect = shell.getBoundingClientRect();
+    const original = { x: screenX + rect.left, y: screenY + rect.top };
+    const point = { clientX: rect.left + 16, clientY: rect.top + 12 };
+    shell.dispatchEvent(new PointerEvent('pointerdown', {
+      ...point, screenX: screenX + point.clientX, screenY: screenY + point.clientY,
+      button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true,
+    }));
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      clientX: point.clientX + 12, clientY: point.clientY, screenX: screenX + point.clientX + 12, screenY: screenY + point.clientY,
+      buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true,
+    }));
+    return original;
+  });
+  await island.waitForFunction(() => document.documentElement.classList.contains('island-positioning'));
+  const afterDrag = await island.evaluate(() => {
+    const rect = document.querySelector('#island-shell').getBoundingClientRect();
+    return { x: screenX + rect.left, y: screenY + rect.top };
+  });
+  assert.ok(Math.abs(afterDrag.x - beforeDrag.x - 12) <= 2 && Math.abs(afterDrag.y - beforeDrag.y) <= 2,
+    `The Island stays under the initial grab point: ${JSON.stringify({ beforeDrag, afterDrag })}`);
+  await island.keyboard.press('Escape');
+  await island.waitForFunction(() => !document.documentElement.classList.contains('island-positioning'));
   await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/dist/widget.html'));
     win.webContents.send('sakhi:clipboard:event', { user: true, text: '<b>Copied text</b>' });

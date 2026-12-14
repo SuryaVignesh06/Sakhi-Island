@@ -240,8 +240,6 @@ export function initPlacement(shell) {
     press.dragging = true;
     press.stage = isElectron() ? null : { x: 0, y: 0, width: innerWidth, height: innerHeight };
     press.winStage = press.stage;
-    press.currPx = null;
-    press.currPy = null;
     press.ignoreHoverUntil = isElectron() ? performance.now() + 180 : 0;
     try { shell.setPointerCapture(press.id); } catch {}
     document.documentElement.classList.remove('island-is-pressing');
@@ -251,7 +249,9 @@ export function initPlacement(shell) {
       guide.classList.add('is-visible');
       queueDragFrame();
     } else {
-      window.sakhi.win.setStageFullscreen(true);
+      const bounds = window.sakhi.win.setStageFullscreen(true);
+      if (bounds?.placementStage) syncStage(bounds);
+      else finish(true);
     }
   }
 
@@ -393,26 +393,11 @@ export function initPlacement(shell) {
     const stageOffY = isElectron() ? (press.stage.y - winY) : 0;
     const targetX = result.px + stageOffX;
     const targetY = result.py + stageOffY;
-    if (press.currPx === null || press.currPy === null) {
-      press.currPx = targetX;
-      press.currPy = targetY;
-    } else {
-      const dx = targetX - press.currPx;
-      const dy = targetY - press.currPy;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
-        press.currPx = targetX;
-        press.currPy = targetY;
-      } else {
-        press.currPx += dx * 0.58;
-        press.currPy += dy * 0.58;
-        queueDragFrame();
-      }
-    }
     wrapper.style.left = '0px';
     wrapper.style.top = '0px';
     wrapper.style.right = 'auto';
     wrapper.style.bottom = 'auto';
-    wrapper.style.transform = `translate3d(${Math.round(press.currPx)}px, ${Math.round(press.currPy)}px, 0)`;
+    wrapper.style.transform = `translate3d(${Math.round(targetX)}px, ${Math.round(targetY)}px, 0)`;
     if (result.target !== press.lastTarget) {
       press.lastTarget = result.target;
       targets.forEach((target) => target.element.classList.toggle('is-selected', target === result.target));
@@ -432,8 +417,10 @@ export function initPlacement(shell) {
     if (x >= bounds.x && x < bounds.x + bounds.width && y >= bounds.y && y < bounds.y + bounds.height) return false;
     if (press.rejectedPoint?.x === x && press.rejectedPoint?.y === y) return false;
     press.displayPending = press.point;
-    window.sakhi.win.setStageFullscreen(true, press.point);
-    return true;
+    const next = window.sakhi.win.setStageFullscreen(true, press.point);
+    if (next?.placementStage) syncStage(next);
+    else finish(true);
+    return !press;
   }
 
   window.addEventListener('pointermove', (event) => {
@@ -446,7 +433,9 @@ export function initPlacement(shell) {
     if (!press.dragging) {
       if (Math.hypot(point.x - press.start.x, point.y - press.start.y) >= 8) {
         clearTimeout(timer);
+        press.point = point;
         beginDrag();
+        if (!press) return;
       } else {
         return;
       }
@@ -464,6 +453,7 @@ export function initPlacement(shell) {
     if (!press || press.released) return;
     if (press.dragging && press.moved) press.point = pointerPoint(event);
     if (press.dragging && syncDragDisplay()) {
+      if (!press) return;
       press.released = true;
       suppressClick = true;
       return;
@@ -471,11 +461,10 @@ export function initPlacement(shell) {
     finish(false);
   }
 
-  const stopStageSync = isElectron() ? window.sakhi.win.onBoundsSynced((bounds) => {
+  function syncStage(bounds) {
     if (bounds.placementStage && press?.dragging) {
       press.rejectedPoint = bounds.displayId === press.stage?.displayId ? press.displayPending : null;
       press.displayPending = null;
-      press.currPx = press.currPy = null;
       press.winStage = bounds;
       const stageArea = bounds.workArea && bounds.workArea.width > 0 && bounds.workArea.height > 0
         ? { ...bounds.workArea, displayId: bounds.displayId, displayBounds: bounds.displayBounds }
@@ -490,6 +479,7 @@ export function initPlacement(shell) {
       if (press.released) finish(false);
       else {
         guide.classList.add('is-visible');
+        if (dragRafId !== null) cancelAnimationFrame(dragRafId);
         applyDragFrame();
       }
     } else if (bounds.placementStage === false && restoringStage) {
@@ -500,7 +490,8 @@ export function initPlacement(shell) {
       place(true);
       requestAnimationFrame(() => shape());
     }
-  }) : null;
+  }
+  const stopStageSync = isElectron() ? window.sakhi.win.onBoundsSynced(syncStage) : null;
   const stopCursorSync = isElectron() ? window.sakhi.win.onCursor?.((pt) => {
     if (!pt?.dragTick || !press?.dragging || press.released) return;
     if (pt.cancelDrag) {

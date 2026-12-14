@@ -15,6 +15,7 @@
   --wispr-text: #ffffff;
   --wispr-text-muted: #9a9eaa;
   --wispr-danger: #ff453a;
+  --wispr-elevation: 0 2px 5px #05040b66, 0 6px 14px #130d2357;
 
   position: fixed;
   right: 10px;
@@ -107,7 +108,7 @@
   border-radius: 999px;
   border: 1.5px solid #80838b;
   background: #000000;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--wispr-elevation);
   transition: opacity 130ms ease, border-color 130ms ease;
 }
 
@@ -190,7 +191,7 @@
   background: #000000;
   border: 1.5px solid #353740;
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--wispr-elevation);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -231,7 +232,7 @@
   border-radius: 50%;
   background: #000000;
   border: 1.5px solid #353740;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--wispr-elevation);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -334,7 +335,7 @@
   gap: 6px;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.75);
+  box-shadow: var(--wispr-elevation);
   transition: background 120ms ease, border-color 120ms ease;
 }
 
@@ -558,7 +559,7 @@
   background: #000000;
   color: #ffffff;
   border: 1px solid #262830;
-  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.92);
+  box-shadow: 0 3px 9px #05040b73, 0 12px 26px #10091c7a, 0 20px 34px #10091c40;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   display: flex;

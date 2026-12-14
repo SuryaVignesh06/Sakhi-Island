@@ -2,7 +2,9 @@ appId: com.sakhi.desktop
 productName: Sakhi
 directories:
   app: .release-app
+  buildResources: installer
   output: release
+icon: sakhi-icon.png
 asar: false
 npmRebuild: false
 files:
@@ -30,7 +32,8 @@ win:
       arch: [x64]
     - target: msiWrapped
       arch: [x64]
-  signAndEditExecutable: false
+  signtoolOptions:
+    signingHashAlgorithms: [sha256]
   artifactName: Sakhi-${version}-windows-${arch}.${ext}
 mac:
   target: [dmg, zip]
@@ -40,6 +43,19 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: Sakhi uses the microphone for dictation and voice commands.
     NSCameraUsageDescription: Sakhi uses the camera for the optional recording preview.
+dmg:
+  background: installer/sakhi-dmg.png
+  window:
+    width: 560
+    height: 360
+  contents:
+    - x: 145
+      y: 178
+      type: file
+    - x: 415
+      y: 178
+      type: link
+      path: /Applications
 linux:
   target: [AppImage, deb]
   executableName: sakhi-desktop
@@ -48,6 +64,8 @@ linux:
   maintainer: Sakhi maintainers <surya@users.noreply.github.com>
   artifactName: Sakhi-${version}-linux-x64.${ext}
 nsis:
+  include: installer/setup.nsh
+  installerSidebar: sakhi-sidebar.bmp
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

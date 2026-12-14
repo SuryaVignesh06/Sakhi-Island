@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       create_draft:
-        description: Create the v1.0 draft with the tested installers
+        description: Create a draft for the version in package.json
         type: boolean
         default: false
 
@@ -93,8 +93,8 @@ jobs:
         shell: bash
         env:
           SAKHI_ALLOW_MISSING_SPEECH_MODELS: '1'
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
@@ -162,9 +162,13 @@ jobs:
             echo 'This build was superseded by a newer commit.'
             exit 0
           fi
+          version=$(node -p "require('./package.json').version")
           cd installers
-          for pattern in 'Sakhi-*-windows-x64.exe' 'Sakhi-*-windows-x64.msi' 'Sakhi-*-macos-arm64.dmg' 'Sakhi-*-macos-arm64.zip' 'Sakhi-*-linux-x64.AppImage' 'Sakhi-*-linux-x64.deb'; do
-            compgen -G "$pattern" >/dev/null || { echo "Missing: $pattern" >&2; exit 1; }
+          install_files=()
+          for target in windows-x64.exe windows-x64.msi macos-arm64.dmg macos-arm64.zip linux-x64.AppImage linux-x64.deb; do
+            file="Sakhi-$version-$target"
+            test -f "$file" || { echo "Missing: $file" >&2; exit 1; }
+            install_files+=("$file")
           done
-          sha256sum Sakhi-* > SHA256SUMS.txt
-          gh release create v1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title 'Sakhi Desktop v1.0' --notes-file ../docs/DESKTOP_V1_RELEASE.md Sakhi-* SHA256SUMS.txt
+          sha256sum "${install_files[@]}" > SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Sakhi Desktop v$version" --notes-file ../docs/DESKTOP_V1_0_1_RELEASE.md "${install_files[@]}" SHA256SUMS.txt

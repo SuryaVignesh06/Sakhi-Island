@@ -16,6 +16,19 @@ export function mountRecordingInk({ host = document.body, onDismiss } = {}) {
   let stroke;
   let drawFrame = 0;
 
+  function trace(ctx, points) {
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length - 1; index++) {
+      const point = points[index];
+      const next = points[index + 1];
+      ctx.quadraticCurveTo(point.x, point.y, (point.x + next.x) / 2, (point.y + next.y) / 2);
+    }
+    const end = points.at(-1);
+    ctx.lineTo(end.x + (points.length === 1 ? 0.01 : 0), end.y);
+    ctx.stroke();
+  }
+
   function paintStroke(ctx, points, style) {
     ctx.save();
     ctx.globalCompositeOperation = style.kind === 'eraser' ? 'destination-out' : 'source-over';
@@ -23,11 +36,19 @@ export function mountRecordingInk({ host = document.body, onDismiss } = {}) {
     ctx.strokeStyle = style.color;
     ctx.lineWidth = style.kind === 'eraser' ? 30 : style.kind === 'highlighter' ? 20 : 4;
     ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
-    if (points.length === 1) ctx.lineTo(points[0].x + 0.01, points[0].y);
-    ctx.stroke();
+    if (style.kind === 'pen' && points[0].pressure !== null) {
+      if (points.length === 1) {
+        ctx.lineWidth = 1.6 + points[0].pressure * 5;
+        trace(ctx, points);
+      } else {
+        for (let index = 1; index < points.length; index++) {
+          const from = points[index - 1];
+          const to = points[index];
+          ctx.lineWidth = 1.6 + ((from.pressure + to.pressure) / 2) * 5;
+          trace(ctx, [from, to]);
+        }
+      }
+    } else trace(ctx, points);
     ctx.restore();
   }
 
@@ -59,7 +80,11 @@ export function mountRecordingInk({ host = document.body, onDismiss } = {}) {
     queueRender();
   }
 
-  const point = event => ({ x: event.clientX, y: event.clientY });
+  const point = event => ({
+    x: event.clientX,
+    y: event.clientY,
+    pressure: event.pointerType === 'pen' ? Math.min(1, Math.max(0.1, event.pressure)) : null,
+  });
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0 || stroke) return;
     canvas.setPointerCapture(event.pointerId);
@@ -68,7 +93,8 @@ export function mountRecordingInk({ host = document.body, onDismiss } = {}) {
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerId !== stroke?.id) return;
-    stroke.points.push(point(event));
+    const samples = event.getCoalescedEvents?.() ?? [];
+    for (const sample of samples.length ? samples : [event]) stroke.points.push(point(sample));
     if (stroke.points.length >= 1024) {
       paintStroke(base, stroke.points, stroke.style);
       stroke.points = stroke.points.slice(-1);
