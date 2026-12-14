@@ -34,11 +34,6 @@ jobs:
             runner: macos-15
             target: mac
             executable: release/mac-arm64/Sakhi.app/Contents/MacOS/Sakhi
-          - platform: macos
-            arch: x64
-            runner: macos-15-intel
-            target: mac
-            executable: release/mac/Sakhi.app/Contents/MacOS/Sakhi
           - platform: linux
             arch: x64
             runner: ubuntu-24.04
@@ -139,8 +134,8 @@ jobs:
           path: |
             release/Sakhi-*-windows-*.exe
             release/Sakhi-*-windows-*.msi
-            release/Sakhi-*-macos-*.dmg
-            release/Sakhi-*-macos-*.zip
+            release/Sakhi-*-macos-arm64.dmg
+            release/Sakhi-*-macos-arm64.zip
             release/Sakhi-*-linux-*.AppImage
             release/Sakhi-*-linux-*.deb
 
@@ -168,7 +163,7 @@ jobs:
             exit 0
           fi
           cd installers
-          for pattern in 'Sakhi-*-windows-x64.exe' 'Sakhi-*-windows-x64.msi' 'Sakhi-*-macos-arm64.dmg' 'Sakhi-*-macos-x64.dmg' 'Sakhi-*-macos-arm64.zip' 'Sakhi-*-macos-x64.zip' 'Sakhi-*-linux-x64.AppImage' 'Sakhi-*-linux-x64.deb'; do
+          for pattern in 'Sakhi-*-windows-x64.exe' 'Sakhi-*-windows-x64.msi' 'Sakhi-*-macos-arm64.dmg' 'Sakhi-*-macos-arm64.zip' 'Sakhi-*-linux-x64.AppImage' 'Sakhi-*-linux-x64.deb'; do
             compgen -G "$pattern" >/dev/null || { echo "Missing: $pattern" >&2; exit 1; }
           done
           sha256sum Sakhi-* > SHA256SUMS.txt

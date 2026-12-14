@@ -6,6 +6,10 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
+if (process.platform === 'darwin' && process.arch !== 'arm64') {
+  throw new Error('Build the macOS installer on Apple Silicon with an arm64 Node.js installation.');
+}
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stage = path.join(root, '.release-app');
 fs.rmSync(stage, { recursive: true, force: true });

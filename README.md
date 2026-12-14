@@ -14,7 +14,7 @@ The design goal it is built around: **you say what you want, not how to do it.**
 
 Download the installer for your platform when it appears on
 [GitHub Releases](https://github.com/SuryaVignesh06/Sakhi-Island/releases).
-Targets are Windows x64, macOS Apple Silicon and Intel, and Linux x64.
+Targets are Windows x64, macOS on Apple Silicon (arm64), and Linux x64.
 The desktop bundle starts its backend without a separate Node.js install.
 Configure your model in Settings. See the [desktop release notes](docs/DESKTOP_V1_RELEASE.md)
 for platform support and signing status.
