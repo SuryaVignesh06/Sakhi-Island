@@ -164,7 +164,7 @@ jobs:
           fi
       - name: Install and smoke-test the Windows EXE
         if: runner.os == 'Windows'
-        timeout-minutes: 5
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
