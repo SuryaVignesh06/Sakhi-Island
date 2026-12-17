@@ -48,6 +48,7 @@ for (const test of cases) {
   await transcribe(Float32Array.from(pcm), engine);
   fixtures.push({ ...test, pcm });
 }
+console.log('Prepared offline speech and generated test audio.');
 const server = await createServer({ mode: 'browser-preview', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 await server.listen();
 let browser;
@@ -56,16 +57,25 @@ try {
   browser = await chromium.launch();
   const page = await browser.newPage();
   host = spawn(fixturePath, [], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await Promise.race([once(host.stdout, 'data'), delay(10000, undefined, { ref: false }).then(() => {
+  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(([code]) => {
+    throw new Error(`The native test app exited with code ${code}.`);
+  }), delay(10000, undefined, { ref: false }).then(() => {
     throw new Error('The native test window did not open.');
   })]);
+  console.log('Native test window opened.');
   const snapshot = async () => {
     const result = await form.snapshot(AbortSignal.timeout(8000));
     assert.equal(result.title, title);
     assert.equal(result.window, String(host.pid));
     return result;
   };
-  await snapshot();
+  for (let attempt = 0;; attempt++) {
+    try { await snapshot(); break; }
+    catch (error) {
+      if (attempt === 10) throw error;
+      await delay(200);
+    }
+  }
   const visual = await macScreenForm(true).snapshot(AbortSignal.timeout(10000));
   assert.equal(visual.window, String(host.pid));
   console.log(`Test window screen frame ${visual.image ? 'available' : 'unavailable'}`);
@@ -113,9 +123,12 @@ try {
     else assert.match(actual?.value, /^hello world[.!]?$/i);
     console.log(JSON.stringify({ platform: 'macos-arm64', action: test.action, ...result }));
   }
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
 } finally {
   host?.kill();
-  await browser?.close();
-  await server.close();
+  await Promise.race([browser?.close(), delay(1000)]);
+  await Promise.race([server.close(), delay(1000)]);
 }
-process.exit(0);
+process.exit(process.exitCode ?? 0);
