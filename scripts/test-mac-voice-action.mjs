@@ -13,11 +13,12 @@ const fixturePath = process.argv[2];
 assert.ok(process.platform === 'darwin' && process.arch === 'arm64' && fixturePath);
 const directory = await mkdtemp(path.join(tmpdir(), 'sakhi-mac-voice-action-'));
 process.env.SAKHI_DATA_DIR = directory;
-const { transcribe } = await import('../server/src/audio/stt.ts');
+const { transcribe, localParakeetInstalled, closeWhisper } = await import('../server/src/audio/stt.ts');
 const { routeByKeywords } = await import('../server/src/agents/router.ts');
 const { runDesktop } = await import('../server/src/tools/desktop.ts');
 const { macScreenForm } = await import('../server/src/tools/macScreenForm.ts');
-const engine = 'moonshine';
+assert.ok(localParakeetInstalled(), 'The Mac benchmark uses the same local Parakeet recognizer as Windows.');
+const engine = 'parakeet-local';
 const form = macScreenForm();
 const title = 'Voice automation benchmark form';
 const cases = [
@@ -31,9 +32,19 @@ async function audio(spoken) {
   await run('/usr/bin/say', ['-r', '210', '-o', aiff, spoken]);
   await run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', aiff, wave]);
   const wav = await readFile(wave);
+  let hasPcmFormat = false;
   for (let offset = 12; offset + 8 <= wav.length;) {
     const size = wav.readUInt32LE(offset + 4);
-    if (wav.toString('ascii', offset, offset + 4) === 'data') {
+    const chunk = wav.toString('ascii', offset, offset + 4);
+    if (chunk === 'fmt ') {
+      assert.equal(wav.readUInt16LE(offset + 8), 1, 'Audio is integer PCM');
+      assert.equal(wav.readUInt16LE(offset + 10), 1, 'Audio is mono');
+      assert.equal(wav.readUInt32LE(offset + 12), 16000, 'Audio is sampled at 16 kHz');
+      assert.equal(wav.readUInt16LE(offset + 22), 16, 'Audio uses 16-bit samples');
+      hasPcmFormat = true;
+    }
+    if (chunk === 'data') {
+      assert.ok(hasPcmFormat);
       return Array.from({ length: size / 2 }, (_, i) => wav.readInt16LE(offset + 8 + i * 2) / 32768);
     }
     offset += 8 + size + (size % 2);
@@ -45,6 +56,7 @@ const fixtures = [];
 for (const test of cases) {
   const pcm = await audio(test.spoken);
   const reference = await transcribe(Float32Array.from(pcm), engine);
+  assert.equal(reference.engine, engine);
   console.log(`Recognized complete fixture audio: ${reference.text}`);
   fixtures.push({ ...test, pcm });
 }
@@ -54,7 +66,7 @@ await server.listen();
 let browser;
 let fixturePid;
 try {
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
   const page = await browser.newPage();
   const readiness = path.join(directory, 'fixture-pid');
   await run('/usr/bin/open', ['-n', '-a', fixturePath, '--args', readiness]);
@@ -82,7 +94,11 @@ try {
   const visual = await macScreenForm(true).snapshot(AbortSignal.timeout(10000));
   assert.equal(visual.window, fixturePid);
   console.log(`Test window screen frame ${visual.image ? 'available' : 'unavailable'}`);
-  await page.exposeFunction('decodeVoiceFixture', pcm => transcribe(Float32Array.from(pcm), engine));
+  await page.exposeFunction('decodeVoiceFixture', async pcm => {
+    const result = await transcribe(Float32Array.from(pcm), engine);
+    assert.equal(result.engine, engine);
+    return result;
+  });
   await page.exposeFunction('runVoiceFixture', async (test, text) => {
     const plan = (await routeByKeywords(text))?.fallback;
     assert.equal(plan?.tool, 'desktop', text);
@@ -130,6 +146,7 @@ try {
   console.error(error);
   process.exitCode = 1;
 } finally {
+  closeWhisper();
   if (fixturePid) {
     try { process.kill(Number(fixturePid), 'SIGTERM'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
   }

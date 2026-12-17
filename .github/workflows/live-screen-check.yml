@@ -56,17 +56,14 @@ jobs:
       - name: Fetch pinned offline recognizer
         shell: bash
         run: |
-          model="$GITHUB_WORKSPACE/server/models/moonshine"
-          mkdir -p "$model/onnx"
-          source=https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad
-          for file in config.json generation_config.json preprocessor_config.json tokenizer.json tokenizer_config.json onnx/encoder_model_quantized.onnx onnx/decoder_model_merged_quantized.onnx; do
-            curl --fail --silent --show-error --location --retry 3 --max-time 120 "$source/$file" -o "$model/$file"
-          done
-          (cd "$model" && shasum -a 256 -c - <<'CHECKSUMS'
-          1dd9ab0a7f987113d30affcba5a068d11c8f90fa0223caa3e491ade431ad9751  onnx/encoder_model_quantized.onnx
-          cc9f3cd6698a369c6008b41aa60aa3fb3322e7f03c9bdf19d8e6b7200afca4f3  onnx/decoder_model_merged_quantized.onnx
-          CHECKSUMS
-          )
+          models="$RUNNER_TEMP/sakhi-models"
+          mkdir -p "$models"
+          model=sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8
+          archive="$models/$model.tar.bz2"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 +            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$model.tar.bz2" -o "$archive"
+          printf '%s  %s\n' '6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714' "$archive" | shasum -a 256 -c -
+          tar -xjf "$archive" -C "$models"
+          echo "SAKHI_MODELS_DIR=$models" >> "$GITHUB_ENV"
       - name: Test local voice through a native click and text entry
         shell: bash
         run: |
