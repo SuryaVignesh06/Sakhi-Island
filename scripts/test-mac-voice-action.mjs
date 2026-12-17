@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { createServer } from 'vite';
+import { chromium } from 'playwright';
+
+const run = promisify(execFile);
+const fixturePath = process.argv[2];
+assert.ok(process.platform === 'darwin' && process.arch === 'arm64' && fixturePath);
+const directory = await mkdtemp(path.join(tmpdir(), 'sakhi-mac-voice-action-'));
+process.env.SAKHI_DATA_DIR = directory;
+const { transcribe } = await import('../server/src/audio/stt.ts');
+const { routeByKeywords } = await import('../server/src/agents/router.ts');
+const { runDesktop } = await import('../server/src/tools/desktop.ts');
+const { macScreenForm } = await import('../server/src/tools/macScreenForm.ts');
+const engine = 'moonshine';
+const form = macScreenForm();
+const title = 'Voice automation benchmark form';
+const cases = [
+  { spoken: 'Click Music', action: 'screen_click', label: 'Music' },
+  { spoken: 'Type Hello World in the full name field', action: 'screen_type', label: 'Full name' },
+];
+
+async function audio(spoken) {
+  const aiff = path.join(directory, `${spoken}.aiff`);
+  const wave = path.join(directory, `${spoken}.wav`);
+  await run('/usr/bin/say', ['-o', aiff, spoken]);
+  await run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', aiff, wave]);
+  const wav = await readFile(wave);
+  for (let offset = 12; offset + 8 <= wav.length;) {
+    const size = wav.readUInt32LE(offset + 4);
+    if (wav.toString('ascii', offset, offset + 4) === 'data') {
+      return Array.from({ length: size / 2 }, (_, i) => wav.readInt16LE(offset + 8 + i * 2) / 32768);
+    }
+    offset += 8 + size + (size % 2);
+  }
+  throw new Error('The speech fixture has no PCM.');
+}
+
+const fixtures = [];
+for (const test of cases) {
+  const pcm = await audio(test.spoken);
+  await transcribe(Float32Array.from(pcm), engine);
+  fixtures.push({ ...test, pcm });
+}
+const server = await createServer({ mode: 'browser-preview', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
+await server.listen();
+let browser;
+let host;
+try {
+  browser = await chromium.launch();
+  const page = await browser.newPage();
+  host = spawn(fixturePath, [], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await Promise.race([once(host.stdout, 'data'), delay(10000, undefined, { ref: false }).then(() => {
+    throw new Error('The native test window did not open.');
+  })]);
+  const snapshot = async () => {
+    const result = await form.snapshot(AbortSignal.timeout(8000));
+    assert.equal(result.title, title);
+    assert.equal(result.window, String(host.pid));
+    return result;
+  };
+  await snapshot();
+  const visual = await macScreenForm(true).snapshot(AbortSignal.timeout(10000));
+  assert.equal(visual.window, String(host.pid));
+  console.log(`Test window screen frame ${visual.image ? 'available' : 'unavailable'}`);
+  await page.exposeFunction('decodeVoiceFixture', pcm => transcribe(Float32Array.from(pcm), engine));
+  await page.exposeFunction('runVoiceFixture', async (test, text) => {
+    const plan = (await routeByKeywords(text))?.fallback;
+    assert.equal(plan?.tool, 'desktop', text);
+    assert.equal(plan.args.action, test.action, text);
+    assert.match(plan.args.target, test.action === 'screen_click' ? /^music$/i : /full name/i);
+    if (test.action === 'screen_type') assert.match(plan.args.text, /^hello world[.!]?$/i);
+    await snapshot();
+    const result = JSON.parse(await runDesktop(plan.args, { progress() {}, signal: AbortSignal.timeout(15000) }));
+    assert.equal(result.complete, true, JSON.stringify(result));
+    return result.message;
+  });
+  await page.goto(`${server.resolvedUrls.local[0]}widget.html`);
+  for (const test of fixtures) {
+    const result = await page.evaluate(async ({ pcm, action }) => {
+      const { WakeWordEngine, finishCommandDecode } = await import('/src/widget/wake-word.js');
+      const decode = samples => window.decodeVoiceFixture(Array.from(samples));
+      let resolve, reject;
+      const completion = new Promise((ok, fail) => { resolve = ok; reject = fail; });
+      const wake = new WakeWordEngine({ duckMedia: false, prepareCommandAudio: decode,
+        onCommandAudio(samples, _sampleRate, { prepared }) {
+          const lastVoice = wake.lastSpeechMs;
+          (async () => {
+            const transcript = await finishCommandDecode(prepared, undefined, () => decode(samples));
+            const outcome = await window.runVoiceFixture({ action }, transcript.text);
+            return { text: transcript.text, outcome, lastVoiceToVerifiedActionMs: Date.now() - lastVoice };
+          })().then(resolve, reject);
+        },
+      });
+      wake.beginManualCapture({ preRollMs: 0 });
+      for (let at = 0; at < pcm.length + 16 * 1024 && wake.capturingCommand; at += 1024) {
+        const frame = new Float32Array(1024);
+        frame.set(pcm.slice(at, at + 1024));
+        wake._appendCommandAudio(frame, Date.now());
+        if (wake.capturingCommand) await new Promise(resolve => setTimeout(resolve, 64));
+      }
+      if (wake.capturingCommand) throw new Error('Speech did not end.');
+      return completion;
+    }, test);
+    const actual = (await snapshot()).controls.find(control => control.label === test.label);
+    if (test.action === 'screen_click') assert.equal(actual?.checked, true);
+    else assert.match(actual?.value, /^hello world[.!]?$/i);
+    console.log(JSON.stringify({ platform: 'macos-arm64', action: test.action, ...result }));
+  }
+} finally {
+  host?.kill();
+  await browser?.close();
+  await server.close();
+}
+process.exit(0);

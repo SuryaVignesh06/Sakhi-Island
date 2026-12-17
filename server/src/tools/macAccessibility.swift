@@ -10,7 +10,7 @@ func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 
 func node(_ value: CFTypeRef?) -> AXUIElement? {
     guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-    return value as! AXUIElement
+    return (value as! AXUIElement)
 }
 
 func text(_ element: AXUIElement, _ name: String) -> String {
