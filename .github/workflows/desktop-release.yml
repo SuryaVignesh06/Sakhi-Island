@@ -7,6 +7,10 @@ on:
         description: Create a draft for the version in package.json
         type: boolean
         default: false
+      require_trusted_installers:
+        description: Require valid Windows signatures and a stapled Mac notarization
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -98,11 +102,75 @@ jobs:
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          REQUIRE_TRUST: ${{ inputs.require_trusted_installers }}
+          WIN_SIGNING_ENDPOINT: ${{ runner.os == 'Windows' && vars.WIN_SIGNING_ENDPOINT || '' }}
+          WIN_SIGNING_ACCOUNT: ${{ runner.os == 'Windows' && vars.WIN_SIGNING_ACCOUNT || '' }}
+          WIN_SIGNING_PROFILE: ${{ runner.os == 'Windows' && vars.WIN_SIGNING_PROFILE || '' }}
+          WIN_SIGNING_PUBLISHER: ${{ runner.os == 'Windows' && vars.WIN_SIGNING_PUBLISHER || '' }}
+          AZURE_TENANT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_SECRET || '' }}
         run: |
+          set -euo pipefail
+          signing_args=()
+          if [[ "$RUNNER_OS" == Windows && -n "$WIN_SIGNING_ENDPOINT" ]]; then
+            for name in WIN_SIGNING_ACCOUNT WIN_SIGNING_PROFILE WIN_SIGNING_PUBLISHER AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do
+              [[ -n "${!name}" ]] || { echo "::error::Missing Trusted Signing configuration: $name"; exit 1; }
+            done
+            unset CSC_LINK CSC_KEY_PASSWORD
+            signing_args+=("-c.win.azureSignOptions.endpoint=$WIN_SIGNING_ENDPOINT")
+            signing_args+=("-c.win.azureSignOptions.codeSigningAccountName=$WIN_SIGNING_ACCOUNT")
+            signing_args+=("-c.win.azureSignOptions.certificateProfileName=$WIN_SIGNING_PROFILE")
+            signing_args+=("-c.win.azureSignOptions.publisherName=$WIN_SIGNING_PUBLISHER")
+          fi
+          if [[ "$REQUIRE_TRUST" == true && "$RUNNER_OS" != Linux ]]; then
+            signing_args+=("-c.forceCodeSigning=true")
+            if [[ "$RUNNER_OS" == Windows && -z "$WIN_SIGNING_ENDPOINT" && -z "${CSC_LINK:-}" ]]; then
+              echo '::error::Configure Windows Trusted Signing or WIN_CSC_LINK before building a trusted release.'
+              exit 1
+            fi
+            if [[ "$RUNNER_OS" == macOS && ( -z "${CSC_LINK:-}" || -z "$APPLE_ID" || -z "$APPLE_APP_SPECIFIC_PASSWORD" || -z "$APPLE_TEAM_ID" ) ]]; then
+              echo '::error::Configure the Mac Developer ID certificate and Apple notarization secrets before building a trusted release.'
+              exit 1
+            fi
+          fi
           for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
-            if [[ -z "${!name}" ]]; then unset "$name"; fi
+            if [[ -z "${!name:-}" ]]; then unset "$name"; fi
           done
-          npm run pack:${{ matrix.target }}
+          npm run pack:${{ matrix.target }} -- "${signing_args[@]}"
+      - name: Verify Windows Authenticode
+        if: runner.os == 'Windows'
+        env:
+          REQUIRE_TRUST: ${{ inputs.require_trusted_installers }}
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $files = @("release/Sakhi-$version-windows-x64.exe", "release/Sakhi-$version-windows-x64.msi", "release/win-unpacked/Sakhi.exe")
+          foreach ($file in $files) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Missing package: $file" }
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            "$file — $($signature.Status)" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              if ($env:REQUIRE_TRUST -eq 'true') { throw "Missing valid timestamped signature for $file" }
+              Write-Warning "Candidate package lacks a valid timestamped signature: $file"
+            }
+          }
+      - name: Verify Apple Developer ID and notarization
+        if: runner.os == 'macOS'
+        env:
+          REQUIRE_TRUST: ${{ inputs.require_trusted_installers }}
+        shell: bash
+        run: |
+          app='release/mac-arm64/Sakhi.app'
+          if codesign --verify --deep --strict "$app" &&
+            codesign -dv --verbose=4 "$app" 2>&1 | grep 'Authority=Developer ID Application:' &&
+            xcrun stapler validate "$app" &&
+            spctl --assess --type execute "$app"; then
+            echo 'Apple Developer ID and notarization verified.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Candidate package lacks verified Apple Developer ID signing or notarization.' >> "$GITHUB_STEP_SUMMARY"
+            [[ "$REQUIRE_TRUST" != true ]] || exit 1
+          fi
       - name: Smoke-test packaged desktop and authenticated backend
         if: runner.os != 'Linux'
         timeout-minutes: 5
@@ -165,10 +233,12 @@ jobs:
           version=$(node -p "require('./package.json').version")
           flags=()
           notes=../docs/DESKTOP_V1_0_1_RELEASE.md
-          if [[ "$GITHUB_REF_NAME" != main ]]; then
-            [[ "$version" == *-beta.* ]] || { echo 'A preview build needs a beta version.' >&2; exit 1; }
+          if [[ "$version" == *-beta.* ]]; then
             flags+=(--prerelease)
-            notes=../docs/DESKTOP_AUTOMATION_PREVIEW.md
+            notes=../docs/DESKTOP_1_0_3_BETA.md
+          elif [[ "$GITHUB_REF_NAME" != main ]]; then
+            echo 'A preview build needs a beta version.' >&2
+            exit 1
           fi
           cd installers
           install_files=()
