@@ -48,3 +48,11 @@ Synthetic spoken commands were fed in real time through the Island voice endpoin
 Each cell is one warmed trial measured from the last voiced frame. The first click in the same process took 4.76 s and is excluded from the table. With early decode on, the transcript arrived 158 ms after the endpoint for the click and 433 ms for typing. The build and 110 targeted backend tests passed.
 
 The browser voice checks also covered cancellation on resumed speech, whether the final audio matched, chat speech interruption, and reduced motion at 1920 × 1080. This phase uses live on-demand accessibility observations. It does not introduce a continuous screen-video feed.
+
+## Live foreground window frames
+
+When visual planning is active, Sakhi samples the target window every 500 ms and retains only the latest changed frame in memory. If the window changes while the selected model is deciding, Sakhi discards the pending action and replans from the newer view. It stops sampling before input or confirmation. Windows sampling stays passive when another window becomes active. On Mac, the helper captures the uniquely matched foreground window through ScreenCaptureKit when the system grants Screen Recording access.
+
+Named controls still use live accessibility and direct native verification. Both Windows checkbox clicks and literal typing can now return as soon as the application exposes the expected state. The existing fallback wait still covers delayed controls.
+
+The Windows test form verified a changed pixel frame and accessibility state, then stopped the sampler. On the same synthetic speech and local Parakeet benchmark used above, warmed click verification took 2.12 seconds and typing took 2.29 seconds from the last voiced frame. The first click in that run took 6.34 seconds. The build and 111 targeted backend tests passed.
