@@ -140,7 +140,7 @@ jobs:
             release/Sakhi-*-linux-*.deb
 
   draft:
-    if: inputs.create_draft && github.ref == 'refs/heads/main'
+    if: inputs.create_draft && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/live-screen-automation')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -157,12 +157,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
           if [ "$latest" != "$GITHUB_SHA" ]; then
             echo 'This build was superseded by a newer commit.'
             exit 0
           fi
           version=$(node -p "require('./package.json').version")
+          flags=()
+          notes=../docs/DESKTOP_V1_0_1_RELEASE.md
+          if [[ "$GITHUB_REF_NAME" != main ]]; then
+            [[ "$version" == *-beta.* ]] || { echo 'A preview build needs a beta version.' >&2; exit 1; }
+            flags+=(--prerelease)
+            notes=../docs/DESKTOP_AUTOMATION_PREVIEW.md
+          fi
           cd installers
           install_files=()
           for target in windows-x64.exe windows-x64.msi macos-arm64.dmg macos-arm64.zip linux-x64.AppImage linux-x64.deb; do
@@ -171,4 +178,4 @@ jobs:
             install_files+=("$file")
           done
           sha256sum "${install_files[@]}" > SHA256SUMS.txt
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Sakhi Desktop v$version" --notes-file ../docs/DESKTOP_V1_0_1_RELEASE.md "${install_files[@]}" SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft "${flags[@]}" --title "Sakhi Desktop v$version" --notes-file "$notes" "${install_files[@]}" SHA256SUMS.txt
