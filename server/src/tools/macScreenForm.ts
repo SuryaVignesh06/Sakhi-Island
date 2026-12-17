@@ -22,9 +22,13 @@ export function macScreenForm(capture = false): FormDriver {
     });
   }
   const snapshot = async (signal: AbortSignal) => {
-      const snapshot = await run<FormSnapshot>({ op: 'snapshot', capture }, signal);
-      if (snapshot.ok === false) throw new Error(snapshot.error || 'The active Mac window could not be read.');
-      return snapshot;
+    const observed = await run<FormSnapshot>({ op: 'snapshot', capture }, signal).catch(error => {
+      signal.throwIfAborted();
+      if (!capture) throw error;
+      return run<FormSnapshot>({ op: 'snapshot', capture: false }, signal);
+    });
+    if (observed.ok === false) throw new Error(observed.error || 'The active Mac window could not be read.');
+    return observed;
   };
   return {
     snapshot, ...(capture ? { liveSnapshot: snapshot } : {}),

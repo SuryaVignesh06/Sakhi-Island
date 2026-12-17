@@ -77,6 +77,7 @@ try {
       await delay(200);
     }
   }
+  console.log('Verified the fixture is the active accessibility target.');
   const visual = await macScreenForm(true).snapshot(AbortSignal.timeout(10000));
   assert.equal(visual.window, fixturePid);
   console.log(`Test window screen frame ${visual.image ? 'available' : 'unavailable'}`);
@@ -134,4 +135,3 @@ try {
   await Promise.race([browser?.close(), delay(1000)]);
   await Promise.race([server.close(), delay(1000)]);
 }
-process.exit(process.exitCode ?? 0);
