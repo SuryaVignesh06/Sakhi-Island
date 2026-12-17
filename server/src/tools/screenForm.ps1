@@ -458,6 +458,9 @@ function Capture-Window {
  $output = $null; $stream = New-Object IO.MemoryStream
  try {
   $graphics.CopyFromScreen([int]$rect.X, [int]$rect.Y, 0, 0, $bitmap.Size)
+  if ($p.passive -and (-not [SakhiFormWindow]::IsTargetForeground($h) -or (Window-Rect) -ne $rect)) {
+   throw 'The target window changed during capture.'
+  }
   # Keep enough pixels for question text while reducing vision preprocessing.
   $scale = [Math]::Min(1, 1440 / [Math]::Max($bitmap.Width, $bitmap.Height))
   $output = New-Object Drawing.Bitmap $bitmap, ([Drawing.Size]::new([Math]::Max(1, [int]($bitmap.Width * $scale)), [Math]::Max(1, [int]($bitmap.Height * $scale))))

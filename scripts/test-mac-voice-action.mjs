@@ -21,14 +21,14 @@ const engine = 'moonshine';
 const form = macScreenForm();
 const title = 'Voice automation benchmark form';
 const cases = [
-  { spoken: 'Click Music', action: 'screen_click', label: 'Music' },
+  { spoken: 'Click the Music button', action: 'screen_click', label: 'Music' },
   { spoken: 'Type Hello World in the full name field', action: 'screen_type', label: 'Full name' },
 ];
 
 async function audio(spoken) {
   const aiff = path.join(directory, `${spoken}.aiff`);
   const wave = path.join(directory, `${spoken}.wav`);
-  await run('/usr/bin/say', ['-o', aiff, spoken]);
+  await run('/usr/bin/say', ['-r', '210', '-o', aiff, spoken]);
   await run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', aiff, wave]);
   const wav = await readFile(wave);
   for (let offset = 12; offset + 8 <= wav.length;) {
@@ -44,7 +44,8 @@ async function audio(spoken) {
 const fixtures = [];
 for (const test of cases) {
   const pcm = await audio(test.spoken);
-  await transcribe(Float32Array.from(pcm), engine);
+  const reference = await transcribe(Float32Array.from(pcm), engine);
+  console.log(`Recognized complete fixture audio: ${reference.text}`);
   fixtures.push({ ...test, pcm });
 }
 console.log('Prepared offline speech and generated test audio.');
@@ -86,7 +87,7 @@ try {
     const plan = (await routeByKeywords(text))?.fallback;
     assert.equal(plan?.tool, 'desktop', text);
     assert.equal(plan.args.action, test.action, text);
-    assert.match(plan.args.target, test.action === 'screen_click' ? /^music$/i : /full name/i);
+    assert.match(plan.args.target, test.action === 'screen_click' ? /^music(?: button)?$/i : /full name/i);
     if (test.action === 'screen_type') assert.match(plan.args.text, /^hello world[.!]?$/i);
     await snapshot();
     const result = JSON.parse(await runDesktop(plan.args, { progress() {}, signal: AbortSignal.timeout(15000) }));
