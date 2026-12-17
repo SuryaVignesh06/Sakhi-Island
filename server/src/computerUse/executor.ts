@@ -40,6 +40,7 @@ export class ActionExecutor {
     }
     if (action.type === 'WAIT') { await pause(action.durationMs ?? 700, undefined, { signal: this.ctx.signal }); return { ok: true, verified: true }; }
     if (action.type === 'SCREENSHOT') return { ok: true, verified: true };
+    if (process.platform !== 'win32') throw new Error('Use a named clickable control or editable field on this platform.');
     if (!before.activeWindow) throw new Error('This gesture is unavailable in the current browser control session. Use an observed semantic control.');
     if (['KEY_PRESS', 'HOTKEY'].includes(action.type) && action.keys?.some(k => vkFor(k) === null)) throw new Error('Unsupported keyboard key. No input was sent.');
     const control = before.semanticElements.find(c => c.id === id);

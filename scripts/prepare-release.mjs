@@ -87,6 +87,10 @@ function copyCommands(dir) {
   }
 }
 copyCommands(path.join(root, 'server/src'));
+if (process.platform === 'darwin') {
+  execFileSync('xcrun', ['swiftc', '-O', path.join(root, 'server/src/tools/macAccessibility.swift'),
+    '-o', path.join(server, 'dist/tools/sakhi-accessibility')], { stdio: 'inherit' });
+}
 // Ask npm for the installed production dependency closure; omit development tools.
 const npmCli = process.env.npm_execpath || require.resolve('npm/bin/npm-cli.js', { paths: [path.join(path.dirname(process.execPath), '..', 'lib', 'node_modules'), path.dirname(process.execPath)] });
 for (const [cwd, destination] of [[path.join(root, 'server'), path.join(server, 'node_modules')], [root, path.join(stage, 'node_modules')]]) {

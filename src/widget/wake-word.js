@@ -12,8 +12,10 @@ const SAMPLE_RATE = 16000;
 const PRE_ROLL_SEC = 2.25;
 const PRE_ROLL_SAMPLES = Math.round(SAMPLE_RATE * PRE_ROLL_SEC);
 const WAKE_FOLLOW_UP_MS = 900;
+const WAKE_CHECK_SAMPLES = Math.round(SAMPLE_RATE * 0.128);
 const MANUAL_WAIT_MS = 7000;
 const COMMAND_SILENCE_MS = voiceSilenceMs(560);
+const EARLY_DECODE_MS = 256;
 
 function resolveApiBase() {
   if (typeof window !== 'undefined') {
@@ -129,6 +131,23 @@ export async function transcribePcm16k(pcm, engine = 'parakeet', { reportErrors 
   }
 }
 
+export async function finishCommandDecode(prepared, signal, decode) {
+  if (!prepared || signal?.aborted) {
+    prepared?.controller.abort();
+    if (signal?.aborted) return null;
+    return decode();
+  }
+  const abort = () => prepared.controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    const result = await prepared.result;
+    if (signal?.aborted) return null;
+    return result || decode();
+  } finally {
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
 export class CircularPcmRing {
   constructor(capacity = PRE_ROLL_SAMPLES) {
     this.buf = new Float32Array(capacity);
@@ -189,6 +208,7 @@ export class WakeWordEngine {
     shouldMeter = () => this.capturingCommand,
     shouldInterrupt = () => this.selfSpeaking,
     onCommandAudio,
+    prepareCommandAudio,
     onInterim,
     sensitivity = 65,
     porcupineKey = '',
@@ -203,6 +223,8 @@ export class WakeWordEngine {
     this.shouldMeter = shouldMeter;
     this.shouldInterrupt = shouldInterrupt;
     this.onCommandAudio = onCommandAudio;
+    this.prepareCommandAudio = prepareCommandAudio;
+    this.pendingDecode = null;
     this.preview = onInterim ? new TranscriptPreview(onInterim) : null;
     this.previewReady = false;
     this.sensitivity = sensitivity;
@@ -252,7 +274,7 @@ export class WakeWordEngine {
     this.lastWarmAttemptMs = 0;
     this.warmAbort = null;
     this.wakeTimer = null;
-    this.wakeBusy = false;
+    this.lastWakeCheckSamples = 0;
     this.submittedSamples = 0;
     this.wakeAbort = null;
 
@@ -352,6 +374,7 @@ export class WakeWordEngine {
   }
 
   beginManualCapture({ continuous = false, idleTimeoutMs = MANUAL_WAIT_MS, interrupt = false, preRollMs = 350 } = {}) {
+    this._discardDecode();
     this.preview?.reset();
     this.capturingCommand = true;
     this.fromWake = false;
@@ -372,6 +395,7 @@ export class WakeWordEngine {
   }
 
   cancelCommandCapture() {
+    this._discardDecode();
     this.capturingCommand = false;
     this.fromWake = false;
     this.continuousQuestion = false;
@@ -396,6 +420,7 @@ export class WakeWordEngine {
   }
 
   _beginCommandCapture(transcriptTail = '', submittedAt = this.ring.totalSamples, wakePcm) {
+    this._discardDecode();
     this.preview?.reset();
     this.capturingCommand = true;
     this.fromWake = true;
@@ -455,8 +480,21 @@ export class WakeWordEngine {
     this.commandChunks = [];
     this.commandSamples = 0;
     this.preview?.reset();
-    const merged = heard ? trimCommandPcm(rawMerged, SAMPLE_RATE, Math.max(0.0028, this.noiseFloor * 0.9)) : rawMerged;
-    this.onCommandAudio?.(merged, SAMPLE_RATE, { heardSpeech: heard, fromWake, wakeTail });
+    const merged = heard ? this._trimCommand(rawMerged) : rawMerged;
+    const prepared = this.pendingDecode;
+    const reusable = prepared?.pcm.length === merged.length && merged.every((sample, i) => sample === prepared.pcm[i]);
+    if (reusable) this.pendingDecode = null;
+    else this._discardDecode();
+    this.onCommandAudio?.(merged, SAMPLE_RATE, { heardSpeech: heard, fromWake, wakeTail, prepared: reusable ? prepared : null });
+  }
+
+  _trimCommand(pcm) {
+    return trimCommandPcm(pcm, SAMPLE_RATE, Math.max(0.0028, this.noiseFloor * 0.9));
+  }
+
+  _discardDecode() {
+    this.pendingDecode?.controller.abort();
+    this.pendingDecode = null;
   }
 
   async _warmBackendSpeech() {
@@ -490,7 +528,7 @@ export class WakeWordEngine {
   }
 
   async _pollWakeSpotter() {
-    if (!this.isRunning || !this.shouldWake() || this.externalDictationActive || this.selfSpeaking || this.capturingCommand || this.shouldInterrupt() || this.wakeBusy) return;
+    if (!this.isRunning || !this.shouldWake() || this.externalDictationActive || this.selfSpeaking || this.capturingCommand || this.shouldInterrupt() || this.wakeAbort) return;
     if (this.selfSpeakEndMs && Date.now() < this.selfSpeakEndMs) return;
     if (!this.backendAvailable) return;
     if (this.ring.filled < SAMPLE_RATE * 0.35) return;
@@ -516,7 +554,6 @@ export class WakeWordEngine {
     this.submittedSamples = tailStillSpeaking
       ? Math.max(this.submittedSamples, submittedAt - Math.round(SAMPLE_RATE * 0.4))
       : submittedAt;
-    this.wakeBusy = true;
     const ac = this.wakeAbort = new AbortController();
     const timer = setTimeout(() => ac.abort(), 15_000);
 
@@ -527,6 +564,7 @@ export class WakeWordEngine {
         body: pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength),
         signal: ac.signal
       });
+      if (this.wakeAbort !== ac || ac.signal.aborted) return;
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) this.backendAvailable = false;
         return;
@@ -544,7 +582,6 @@ export class WakeWordEngine {
     } finally {
       clearTimeout(timer);
       if (this.wakeAbort === ac) this.wakeAbort = null;
-      this.wakeBusy = false;
     }
   }
 
@@ -558,6 +595,35 @@ export class WakeWordEngine {
         (!this.heardCommandSpeech && !this.vad.active && elapsed >= waitBeforeSpeech)) {
       this._finishCommandCapture();
     }
+  }
+
+  _appendCommandAudio(pcm16k, now) {
+    if (this.selfSpeakEndMs && now < this.selfSpeakEndMs) return;
+    if (this.continuousQuestion && !this.heardCommandSpeech) {
+      this.commandChunks = [this.ring.tail(Math.round(SAMPLE_RATE * 0.4))];
+      this.commandSamples = this.commandChunks[0].length;
+    } else {
+      this.commandChunks.push(pcm16k);
+      this.commandSamples += pcm16k.length;
+    }
+    const frame = this.vad.push(pcm16k, pcm16k.length * 1000 / SAMPLE_RATE);
+    if (frame.speech) {
+      this.heardCommandSpeech = true;
+      // VAD keeps speech active briefly during silence. Start the turn-end
+      // clock at the last voiced frame so the two silence windows overlap.
+      if (this.vad.silenceMs === 0) {
+        this._discardDecode();
+        this.lastSpeechMs = now;
+        if (this.previewReady) this.preview?.push(this.commandSamples, count => this._getCommandPcm(count));
+      } else if (this.prepareCommandAudio && !this.pendingDecode && this.vad.silenceMs >= EARLY_DECODE_MS &&
+          this.commandSamples >= SAMPLE_RATE * 0.6) {
+        this.preview?.cancelPending();
+        const controller = new AbortController();
+        const pcm = this._trimCommand(this._getCommandPcm());
+        this.pendingDecode = { pcm, controller, result: this.prepareCommandAudio(pcm, SAMPLE_RATE, controller.signal).catch(() => null) };
+      }
+    }
+    this._updateCommandEndpoint(now);
   }
 
   async start() {
@@ -613,23 +679,7 @@ export class WakeWordEngine {
         }
 
         if (this.capturingCommand) {
-          if (this.selfSpeakEndMs && Date.now() < this.selfSpeakEndMs) return;
-          if (this.continuousQuestion && !this.heardCommandSpeech) {
-            this.commandChunks = [this.ring.tail(Math.round(SAMPLE_RATE * 0.4))];
-            this.commandSamples = this.commandChunks[0].length;
-          } else {
-            this.commandChunks.push(pcm16k);
-            this.commandSamples += pcm16k.length;
-          }
-          const frameMs = (pcm16k.length / SAMPLE_RATE) * 1000;
-          const vadFrame = this.vad.push(pcm16k, frameMs);
-          const nowMs = Date.now();
-          if (vadFrame.speech) {
-            this.heardCommandSpeech = true;
-            this.lastSpeechMs = nowMs;
-            if (this.previewReady) this.preview?.push(this.commandSamples, count => this._getCommandPcm(count));
-          }
-          this._updateCommandEndpoint(nowMs);
+          this._appendCommandAudio(pcm16k, Date.now());
         } else if (this.shouldInterrupt() && !this.externalDictationActive && this.onBargeIn) {
           const nowMs = Date.now();
           if ((!this.selfSpeaking || nowMs - this.selfSpeakStartMs > 120) && nowMs - this.lastBargeAt > 500) {
@@ -642,6 +692,10 @@ export class WakeWordEngine {
           }
         } else {
           this.bargeVad.reset();
+          if (this.ring.totalSamples - this.lastWakeCheckSamples >= WAKE_CHECK_SAMPLES) {
+            this.lastWakeCheckSamples = this.ring.totalSamples;
+            void this._pollWakeSpotter();
+          }
         }
       };
 
@@ -681,7 +735,6 @@ export class WakeWordEngine {
         if (!this.backendAvailable && Date.now() - this.lastWarmAttemptMs >= 2500) {
           void this._warmBackendSpeech();
         }
-        void this._pollWakeSpotter();
       }, 220);
     } catch {
       if (generation === this.startGeneration) {

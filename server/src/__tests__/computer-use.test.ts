@@ -12,6 +12,9 @@ import { formFollowup, clearForm } from '../tools/formFollowup.js';
 import { FormFillingEngine, profileKey } from '../computerUse/forms.js';
 import type { ToolContext } from '../tools/registry.js';
 import type { Provider } from '../providers/types.js';
+import { matchControl, namedPointerMove } from '../computerUse/directTarget.js';
+import { routeByKeywords } from '../agents/router.js';
+import { sameWindowFrame, watchWindowFrames } from '../computerUse/liveWindow.js';
 
 function ctx(plans: unknown[] = []): ToolContext {
   let at = 0;
@@ -39,6 +42,28 @@ test('switching from accessibility to vision does not certify input when the cap
   after.via = 'windows-visual'; after.controls[0].source = 'vision'; after.controls[0].id = 'new-vision-id';
   assert.equal(screenChanged(before, after), false);
   after.image!.data = 'actual-changed-frame'; assert.equal(screenChanged(before, after), true);
+});
+
+test('window frame stream detects changes, then cancels the outstanding sample on stop', async () => {
+  const initial = fixture().snapshot;
+  initial.window = 'front';
+  initial.image = { mimeType: 'image/jpeg', data: 'first', width: 800, height: 600, bounds: initial.viewport };
+  const replacement = { ...initial, image: { ...initial.image, data: 'second' } };
+  assert.equal(sameWindowFrame(initial, structuredClone(initial)), true);
+  assert.equal(sameWindowFrame(initial, replacement), false);
+  let reads = 0;
+  let sampling!: () => void;
+  const started = new Promise<void>(resolve => { sampling = resolve; });
+  const stream = watchWindowFrames(initial, async signal => {
+    if (++reads === 1) return replacement;
+    sampling();
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  }, new AbortController().signal, 0);
+  await started;
+  const update = await stream.stop();
+  assert.equal(update.changed, true);
+  assert.equal(update.fresh?.snapshot, replacement);
+  assert.equal(reads, 2);
 });
 test('verified progress resets transient recovery limits while repeated unchanged failures remain bounded', () => {
   const recovery = new RecoveryEngine();
@@ -80,6 +105,29 @@ test('generic desktop loop uses the chosen text model and verifies semantic inpu
     { status: 'done', checks: [{ id: 'name', value: 'Surya' }] },
   ]), { mode: 'desktop', driver: f.driver });
   assert.equal(result.complete, true); assert.equal(f.snapshot.controls[0].value, 'Surya'); assert.deepEqual(f.actions, ['name']);
+});
+
+test('named pointer commands route directly and ambiguous controls ask without a model', async () => {
+  const goal = 'Move the mouse cursor to the Name field';
+  const direct = namedPointerMove(goal);
+  assert.deepEqual(direct, { kind: 'move', target: 'Name field' });
+  assert.equal(namedPointerMove('Move the cursor to Name and click'), undefined);
+  const route = await routeByKeywords(goal);
+  assert.equal(route?.direct, true);
+  assert.deepEqual(route?.fallback, { tool: 'desktop', args: { action: 'screen_do', goal } });
+
+  const f = fixture();
+  f.snapshot.controls[0].bounds = { x: 30, y: 40, w: 60, h: 20 };
+  const checkbox = { ...f.snapshot.controls[0], id: 'music', label: 'Music', type: 'checkbox' };
+  f.snapshot.controls.push(checkbox);
+  assert.equal(matchControl(f.snapshot, namedPointerMove('Move the mouse pointer onto the Music checkbox')!), checkbox);
+  f.snapshot.controls.push({ ...f.snapshot.controls[0], id: 'another-name' });
+  const result = await new ComputerUseEngine().execute(goal, ctx(), {
+    mode: 'desktop', direct, driver: f.driver,
+    provider: { async nextAction() { assert.fail('An ambiguous pointer move must ask the user'); } },
+  });
+  assert.equal(result.needsInput, true);
+  assert.deepEqual(f.actions, []);
 });
 
 test('desktop actions and completion checks resolve provider-independent short control references', async () => {

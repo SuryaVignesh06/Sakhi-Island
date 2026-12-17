@@ -150,7 +150,7 @@ function onScreenCommand(m: string, hint: QuickHint, message: string): Plan | nu
     const submitMatch = raw.match(/\s+and\s+(?:press|hit)\s+enter[.!]?$/i);
     const writing = submitMatch ? raw.slice(0, submitMatch.index) : raw;
     const fill = writing.match(/^fill\s+(?:the\s+)?(.+?)\s+(?:with|as)\s+([\s\S]+)$/i);
-    const named = writing.match(/^(?:type|write|enter|put)\s+([\s\S]+?)\s+(?:in|into)\s+(?:the\s+)?(.+?)\s+(?:field|box|input|editor)$/i);
+    const named = writing.match(/^(?:type|write|enter|put)\s+([\s\S]+?)\s+(?:in|into)\s+(?:the\s+)?(.+?)\s+(?:field|box|input|editor)[.!?]?$/i);
     const focused = writing.match(/^(?:type|enter)\s+([\s\S]+)$/i) ||
       writing.match(/^write\s+["“]([\s\S]+)["”]$/i);
     const text = fill?.[2] ?? named?.[1] ?? focused?.[1];

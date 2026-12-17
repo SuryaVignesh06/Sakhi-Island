@@ -20,6 +20,15 @@ try {
   let snapshot=await run({op:'snapshot'});
   assert.equal(snapshot.window,window,'The reader stays on the selected form');
   assert.equal(snapshot.title,'SAKHI AI form control QA');
+  await run({ op: 'focus_window', expectedTitle: snapshot.title });
+  const music = snapshot.controls.find(c => c.label === 'Music');
+  assert.ok(music?.bounds);
+  const moved = await run({ op: 'computer_act', type: 'MOVE_MOUSE',
+    target: { x: music.bounds.x + music.bounds.w / 2, y: music.bounds.y + music.bounds.h / 2 },
+    expected: { id: music.id, label: music.label, type: music.type } });
+  assert.equal(moved.verified, true, 'Windows confirms the pointer reached the requested control');
+  snapshot = await run({ op: 'snapshot' });
+  assert.equal(snapshot.controls.find(c => c.label === 'Music').checked, false, 'A pointer move does not click the control');
   assert.equal(snapshot.controls.find(c=>c.label==='Full name').value,'x'.repeat(91448)+'\u0001\nUnicode 漢字','Large Windows strings preserve newlines, control characters and Unicode');
   for(const [label,action] of [['Full name',{action:'fill',value:'Surya'}],['Music',{action:'check',checked:true}],['Answer 4',{action:'check',checked:true}],['Country',{action:'select',value:'India'}],['Score',{action:'fill',value:'20.0'}],['Languages',{action:'select',value:['English','Hindi']}],['Languages',{action:'select',value:['French']}]]){
     const c=snapshot.controls.find(c=>c.label===label);assert.ok(c,label+' exposed by Windows UIA: '+JSON.stringify(snapshot));

@@ -63,9 +63,13 @@ export class TranscriptPreview {
     });
   }
 
-  reset() {
+  cancelPending() {
     this.request?.abort();
     this.request = undefined;
+  }
+
+  reset() {
+    this.cancelPending();
     this.lastEnd = 0;
     this.previous = [];
     this.previousStart = 0;

@@ -6,6 +6,7 @@ import { listAgents, listCustomAgents } from './registry.js';
 import { matchSearchTemplate } from '../intents/commandTemplates.js';
 import { quickClassify } from '../intents/workspaceIntent.js';
 import { currentSite } from '../remote/screenContext.js';
+import { namedPointerMove } from '../computerUse/directTarget.js';
 
 /**
  * Keyword routing — the fast path in front of the Supervisor's planning call.
@@ -610,6 +611,10 @@ export async function routeByKeywords(message: string): Promise<RouteHint | null
      click_element / type_into), so they work mid-task and by voice without a
      model deciding anything. An app named once is remembered, so "now type
      thanks" goes to the same place. */
+  if (namedPointerMove(text)) {
+    return { agent: 'desktop', objective: text, why: 'Moving to a named screen control', direct: true,
+      fallback: { tool: 'desktop', args: { action: 'screen_do', goal: text } } };
+  }
   const inApp = matchInAppCommand(text);
 
   /* ── The page or screen in front ─────────────────────────────────

@@ -1098,7 +1098,9 @@ const DEFINITIONS: ActionDefinition[] = [
       const goal = str(p.goal).trim();
       if (!goal) throw new Error('What should I do on the screen?');
       const { ComputerUseEngine } = await import('../computerUse/engine.js');
-      const result = await new ComputerUseEngine().execute(goal, toolCtx(ctx));
+      const { namedPointerMove } = await import('../computerUse/directTarget.js');
+      const direct = namedPointerMove(goal);
+      const result = await new ComputerUseEngine().execute(goal, toolCtx(ctx), direct ? { mode: 'desktop', direct } : undefined);
       if (!result.success) throw new Error(result.error || 'The screen task is incomplete.');
       return { summary: result.reply || 'The screen task needs your input.', data: result as unknown as Record<string, unknown> };
     },

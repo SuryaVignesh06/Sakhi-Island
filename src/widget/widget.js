@@ -32,7 +32,7 @@ import { SttProvider } from './stt-provider.js';
 import { renderSakhiChat, attachSakhiChatEvents, chatState, saveChatState, appendChatExchange, setPendingCircleTurn, stopChatTurn } from './chat-page.js';
 import { initSideChatWindow } from './chat-window.js';
 import { openModelSelectionPopup } from './model-popup.js';
-import { WakeWordEngine, hasSpeechEnergy } from './wake-word.js';
+import { WakeWordEngine, finishCommandDecode, hasSpeechEnergy } from './wake-word.js';
 import { voicePitch } from './aurora-wave.js';
 import { nextWakeGreeting, VoiceOutput, wakeTimeOfDay } from '../voice/output.ts';
 import { normalizeSpokenEnglish } from '../../server/src/audio/transcriptNorm.ts';
@@ -2192,6 +2192,7 @@ export function initWidget(container = document.body) {
     if (wakeEngine) return wakeEngine;
     wakeEngine = new WakeWordEngine({
       sensitivity: islandSettings.sensitivity || 65,
+      prepareCommandAudio: transcribeCommand,
       porcupineKey: islandSettings.porcupineKey || '',
       porcupineModelPath: islandSettings.porcupineModelPath || '',
       shouldMeter: () => state.currentPage === 'voice-bar-active' && state.voiceBar.phase === 'listening',
@@ -2236,12 +2237,12 @@ export function initWidget(container = document.body) {
         heldVoiceUtterance = null;
         startVoiceBarCapture('', false, Boolean(state.voiceBar.clarification || state.voiceBar.permission), { interrupt: true });
       },
-      onCommandAudio: async (pcmBuffer, sampleRate = 16000, { heardSpeech = false, fromWake = false, wakeTail = '' } = {}) => {
+      onCommandAudio: async (pcmBuffer, sampleRate = 16000, { heardSpeech = false, fromWake = false, wakeTail = '', prepared } = {}) => {
         if (chatVoiceListening && isChatSurfaceActive()) {
           const captureId = chatCaptureId;
           if (activeSttStop) { try { activeSttStop(); } catch {} activeSttStop = null; }
           chatVoiceHandlers?.onState?.('transcribing');
-          const result = await transcribeCommand(pcmBuffer, sampleRate);
+          const result = await finishCommandDecode(prepared, undefined, () => transcribeCommand(pcmBuffer, sampleRate));
           if (captureId !== chatCaptureId || !chatVoiceListening || !isChatSurfaceActive()) return;
           chatVoiceListening = false;
           const text = String(result?.text || '').trim();
@@ -2254,7 +2255,10 @@ export function initWidget(container = document.body) {
           }
           return;
         }
-        if (handledCurrentUtterance || state.currentPage !== 'voice-bar-active') return;
+        if (handledCurrentUtterance || state.currentPage !== 'voice-bar-active') {
+          prepared?.controller.abort();
+          return;
+        }
         if (activeSttStop) { try { activeSttStop(); } catch {} activeSttStop = null; }
 
         const hasPcm = Boolean(pcmBuffer && pcmBuffer.length >= 3200 &&
@@ -2269,7 +2273,8 @@ export function initWidget(container = document.body) {
             voiceSttAbort?.abort();
             const transcription = new AbortController();
             voiceSttAbort = transcription;
-            const result = await transcribeCommand(pcmBuffer, sampleRate, transcription.signal);
+            const result = await finishCommandDecode(prepared, transcription.signal,
+              () => transcribeCommand(pcmBuffer, sampleRate, transcription.signal));
             if (voiceSttAbort === transcription) voiceSttAbort = null;
             if (captureId !== voiceCaptureId || handledCurrentUtterance || state.currentPage !== 'voice-bar-active') return;
             const utteranceId = result?.utteranceId || '';
@@ -2296,7 +2301,7 @@ export function initWidget(container = document.body) {
               return;
             }
           } catch {}
-        }
+        } else prepared?.controller.abort();
 
         if (fromWake && wakeAddress && agentCheckIn(wakeTail)) {
           void handleVoiceTranscript(wakeAddress);

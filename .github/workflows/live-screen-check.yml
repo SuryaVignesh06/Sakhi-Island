@@ -1,0 +1,42 @@
+name: Live screen verification
+
+on:
+  push:
+    branches: [codex/live-screen-automation]
+  pull_request:
+    paths:
+      - 'server/src/computerUse/**'
+      - 'server/src/tools/macAccessibility.swift'
+      - 'server/src/tools/macScreenForm.ts'
+      - '.github/workflows/live-screen-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  mac-accessibility:
+    name: Apple Silicon accessibility helper
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and probe screen permissions
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          helper="$RUNNER_TEMP/sakhi-accessibility"
+          xcrun swiftc -O server/src/tools/macAccessibility.swift -o "$helper"
+          printf '%s' '{"op":"snapshot","capture":true}' | "$helper" > "$RUNNER_TEMP/sakhi-screen-probe.json"
+          export SAKHI_MAC_SCREEN_PROBE="$RUNNER_TEMP/sakhi-screen-probe.json"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { appendFileSync, readFileSync } from 'node:fs';
+          const probe = JSON.parse(readFileSync(process.env.SAKHI_MAC_SCREEN_PROBE, 'utf8'));
+          assert.equal(typeof probe.ok, 'boolean');
+          if (probe.ok) assert.ok(Array.isArray(probe.controls));
+          else assert.ok(probe.error);
+          const accessibility = probe.ok ? 'foreground accessibility read passed' : 'foreground accessibility unavailable in the runner';
+          const screen = probe.image ? 'window capture passed' : 'window capture unavailable in the runner';
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Compiled the native Apple Silicon helper. ${accessibility}. ${screen}. No input was sent.\n`);
+          console.log(`Apple Silicon: ${accessibility}; ${screen}`);
+          NODE

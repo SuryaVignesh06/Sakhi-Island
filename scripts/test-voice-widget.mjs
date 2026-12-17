@@ -262,6 +262,61 @@ try {
   });
   assert.deepEqual(wakeResult, { calls: ['/api/speech/preload', '/api/stt'], completed: { text: '', heardSpeech: false }, recogniser: 'parakeet-local' });
   console.log('PASS: Island reports a bare wake immediately after recognition');
+  const endpoint = await island.evaluate(async () => {
+    const { WakeWordEngine } = await import('/src/widget/wake-word.js');
+    let now = Date.now();
+    let finishedAt;
+    let commands = 0;
+    const engine = new WakeWordEngine({ duckMedia: false, onCommandAudio: () => {
+      finishedAt = now;
+      commands++;
+    } });
+    const speech = Float32Array.from({ length: 1024 }, (_, i) => 0.09 * Math.sin(2 * Math.PI * 440 * i / 16000));
+    const silence = new Float32Array(1024);
+    const feed = (frame, count) => {
+      for (let i = 0; i < count && engine.capturingCommand; i++) engine._appendCommandAudio(frame, now += 64);
+    };
+    engine.beginManualCapture({ preRollMs: 0 });
+    feed(speech, 8);
+    feed(silence, 4);
+    const keptListening = engine.capturingCommand;
+    feed(speech, 8);
+    const lastSpeech = now;
+    feed(silence, 20);
+    return { keptListening, commands, silenceMs: finishedAt - lastSpeech };
+  });
+  assert.deepEqual(endpoint, { keptListening: true, commands: 1, silenceMs: 576 });
+  console.log(`PASS: Island ends after ${endpoint.silenceMs} ms of quiet and keeps listening through a mid-command pause`);
+  const earlyDecode = await island.evaluate(async () => {
+    const { WakeWordEngine, finishCommandDecode } = await import('/src/widget/wake-word.js');
+    let now = Date.now();
+    const attempts = [];
+    let completed;
+    const engine = new WakeWordEngine({ duckMedia: false,
+      prepareCommandAudio: async (pcm, _rate, signal) => {
+        attempts.push({ pcm, signal, at: now });
+        return { text: 'Click Music', utteranceId: 'fixture-speaker-verdict' };
+      },
+      onCommandAudio: (pcm, _rate, { prepared }) => { completed = { pcm, prepared, at: now }; },
+    });
+    const speech = Float32Array.from({ length: 1024 }, (_, i) => 0.09 * Math.sin(2 * Math.PI * 440 * i / 16000));
+    const silence = new Float32Array(1024);
+    engine.beginManualCapture({ preRollMs: 0 });
+    function feed(frame, count) {
+      for (let i = 0; i < count && engine.capturingCommand; i++) engine._appendCommandAudio(frame, now += 64);
+    }
+    feed(speech, 12);
+    feed(silence, 5);
+    feed(speech, 8);
+    feed(silence, 10);
+    const result = await finishCommandDecode(completed.prepared, undefined, () => {
+      throw new Error('The final PCM matched the last decode');
+    });
+    return { aborted: attempts[0].signal.aborted, reused: completed.pcm.every((sample, i) => sample === attempts[1].pcm[i]),
+      advanceMs: completed.at - attempts[1].at, utteranceId: result.utteranceId };
+  });
+  assert.deepEqual(earlyDecode, { aborted: true, reused: true, advanceMs: 320, utteranceId: 'fixture-speaker-verdict' });
+  console.log('PASS: early voice decoding cancels when speech resumes and reuses only identical final audio');
   for (const [transcript, agent, voice, reply] of [
     ['Hey ChatGPT', 'sakhi', 'af_heart'],
     ['Vision are you there?', 'vision', 'bm_george', 'VISION here.'],

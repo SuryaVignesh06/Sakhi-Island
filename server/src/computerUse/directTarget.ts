@@ -12,11 +12,19 @@ import type { ComputerAction } from './protocol.js';
  * normal model-driven step takes over, exactly as before.
  */
 
-export interface DirectRequest { kind: 'click' | 'type'; target?: string; text?: string }
+export interface DirectRequest { kind: 'click' | 'type' | 'move'; target?: string; text?: string }
+
+export function namedPointerMove(text: string): DirectRequest | undefined {
+  const match = text.trim().match(/^(?:please\s+)?move\s+(?:the\s+|my\s+)?(?:mouse(?: cursor| pointer)?|cursor|pointer)\s+(?:to|onto|over)\s+(?:the\s+)?([^\r\n.!?;,]{2,100})[.!]?$/i);
+  const target = match?.[1].trim();
+  if (!target || /\b(?:then|and\s+(?:click|press|type|drag|select|open|move))\b/i.test(target)) return;
+  return { kind: 'move', target };
+}
 
 const EDITABLE = new Set(['edit', 'document', 'text', 'textarea', 'email', 'number', 'search', 'url', 'tel', 'date', 'time', 'textbox', 'contenteditable']);
 const PRESSABLE = /button|link|hyperlink|menuitem|tab|tabitem|listitem|treeitem|checkbox|radio|switch|splitbutton/i;
 const GENERIC = /\s+(?:button|btn|link|tab|icon|menu|option|item|box|field|input|bar|area|textbox|text box)$/i;
+const POINTER_CONTROL_SUFFIX = /\s+(?:radio button|menu item|checkbox|check box|switch|toggle)$/i;
 
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 
@@ -38,6 +46,7 @@ export function targetVariants(target: string): string[] {
 function fits(kind: DirectRequest['kind'], c: FormControl): boolean {
   if (c.disabled || c.password || c.visible === false) return false;
   if (kind === 'type') return EDITABLE.has(c.type) && !c.readOnly;
+  if (kind === 'move') return c.source !== 'vision' && !!c.bounds && c.bounds.w > 0 && c.bounds.h > 0;
   return true;
 }
 
@@ -59,7 +68,10 @@ export function matchControl(snapshot: FormSnapshot, req: DirectRequest): FormCo
     const f = snapshot.focusedControl;
     return f ? candidates.find((c) => c.id === f.id) ?? null : null;
   }
-  for (const want of targetVariants(req.target ?? '')) {
+  const target = req.target ?? '';
+  const variants = targetVariants(target);
+  if (req.kind === 'move' && POINTER_CONTROL_SUFFIX.test(target)) variants.push(...targetVariants(target.replace(POINTER_CONTROL_SUFFIX, '')));
+  for (const want of variants) {
     const ranked = candidates
       .map((c) => ({ c, s: score(c.label, want) + (req.kind === 'click' && PRESSABLE.test(c.type) ? 3 : 0) }))
       .filter((r) => r.s >= 55)
@@ -75,7 +87,7 @@ export function matchControl(snapshot: FormSnapshot, req: DirectRequest): FormCo
 export function directAction(req: DirectRequest, control: FormControl): ComputerAction {
   return {
     actionId: randomUUID(),
-    type: req.kind === 'type' ? 'TYPE' : 'CLICK',
+    type: req.kind === 'type' ? 'TYPE' : req.kind === 'move' ? 'MOVE_MOUSE' : 'CLICK',
     target: { id: control.id, label: control.label },
     confidence: 0.95,
     reason: `The named ${req.kind === 'type' ? 'field' : 'control'} "${control.label}" was found by its accessible name`,

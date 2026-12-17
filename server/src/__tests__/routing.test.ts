@@ -148,6 +148,10 @@ test('voice routing carries the requested field and scroll amount to the tool', 
   assert.equal(route?.fallback?.args.field, 'Name');
   assert.equal(route?.fallback?.args.text, 'Surya');
   assert.equal(route?.fallback?.args.command, 'type');
+  const desktop = await routeByKeywords('Type Hello World in the full name field.');
+  assert.equal(desktop?.fallback?.args.action, 'screen_type');
+  assert.equal(desktop?.fallback?.args.target, 'the full name field');
+  assert.equal(desktop?.fallback?.args.text, 'Hello World');
   const scroll = await routeByKeywords('scroll down 2 pages');
   assert.equal(scroll?.fallback?.args.steps, 2);
 });

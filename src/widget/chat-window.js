@@ -5,7 +5,7 @@ import { icon } from '../shared/icons.js';
 import { renderSakhiChat, attachSakhiChatEvents, closeChatTranscript } from './chat-page.js';
 import { createSpotlightBar } from './spotlight-ask.js';
 import { PcmRecorder } from '../speech.ts';
-import { WakeWordEngine, hasSpeechEnergy, transcribePcm16k } from './wake-word.js';
+import { WakeWordEngine, finishCommandDecode, hasSpeechEnergy, transcribePcm16k } from './wake-word.js';
 import { createKokoroSpeaker } from './kokoro-client.js';
 
 let mountedHost = null;
@@ -25,6 +25,9 @@ function buildStandaloneVoiceAdapter() {
   let liveCaptureGen = 0;
   let liveRelistenTimer = null;
   let speakerPlaying = false;
+  const decodeLive = (pcm, _sampleRate, signal) => transcribePcm16k(pcm, liveEngine?.wakeSttEngine || 'parakeet-local', {
+    signal, reportErrors: true,
+  });
 
   const stopMeter = () => {
     if (levelTimer) {
@@ -48,6 +51,7 @@ function buildStandaloneVoiceAdapter() {
     speaker.unlock();
     if (!liveEngine) {
       liveEngine = new WakeWordEngine({
+        prepareCommandAudio: decodeLive,
         shouldMeter: () => liveMode && liveListening,
         shouldWake: () => false,
         shouldInterrupt: () => liveMode && (speakerPlaying || liveTranscribing),
@@ -65,11 +69,15 @@ function buildStandaloneVoiceAdapter() {
           handlers?.onBargeIn?.();
           void beginLiveListen();
         },
-        onCommandAudio: async (pcmBuffer, _sr = 16000, { heardSpeech = false } = {}) => {
-          if (!liveMode || !liveListening) return;
+        onCommandAudio: async (pcmBuffer, sampleRate = 16000, { heardSpeech = false, prepared } = {}) => {
+          if (!liveMode || !liveListening) {
+            prepared?.controller.abort();
+            return;
+          }
           const capGen = liveCaptureGen;
           liveListening = false;
           if (!pcmBuffer || (!heardSpeech && !hasSpeechEnergy(pcmBuffer, 0.0032))) {
+            prepared?.controller.abort();
             void beginLiveListen();
             return;
           }
@@ -77,9 +85,7 @@ function buildStandaloneVoiceAdapter() {
           liveTranscribing = true;
           handlers?.onState?.('transcribing');
           try {
-            const text = await transcribePcm16k(pcmBuffer, liveEngine.wakeSttEngine || 'parakeet-local', {
-              signal: request.signal, reportErrors: true,
-            });
+            const text = await finishCommandDecode(prepared, request.signal, () => decodeLive(pcmBuffer, sampleRate, request.signal));
             if (!liveMode || capGen !== liveCaptureGen) return;
             liveTranscribing = false;
             const clean = String(text || '').trim();

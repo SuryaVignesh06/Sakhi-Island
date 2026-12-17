@@ -6,7 +6,7 @@ import { authorizeScreenStep, describeFormAction, sameTarget } from '../computer
 import type { ToolContext } from './registry.js';
 import { rememberForm, clearForm, pendingForm } from './formFollowup.js';
 import { whileOnScreen, screenPulse } from '../remote/screenActivity.js';
-import { runWarmScript } from '../system/warmShell.js';
+import { runScreenOperation } from '../system/screenProcess.js';
 import { parseNativeFormResult, extractJsonFromModelText, normalizeFormPlan } from './nativeFormJson.js';
 import { readFormSources, formUploadFiles, type FormAttachment, type FormSource } from './formInputs.js';
 import { nativeFormFailure } from './nativeFormFailure.js';
@@ -69,6 +69,7 @@ export interface FormAction {
 }
 export interface FormDriver {
   snapshot(signal: AbortSignal): Promise<FormSnapshot>;
+  liveSnapshot?(signal: AbortSignal): Promise<FormSnapshot>;
   act(action: FormAction, before: FormSnapshot, signal: AbortSignal, allowSubmit: boolean): Promise<{ ok?: boolean; verified?: boolean; error?: string; after?: FormControl | null; snapshotAfter?: FormSnapshot }>;
 }
 export interface ScreenTaskResult {
@@ -85,10 +86,7 @@ export async function nativeFormOperation(op: string, args: Record<string, unkno
   if (!script) throw new Error('The Windows form controller is missing.');
   const payload = Buffer.from(JSON.stringify({ op, ...args }), 'utf8').toString('base64');
   try {
-    /* A PowerShell started ahead of time (system/warmShell.ts): one fresh
-       process per operation as before, minus ~0.7 s of start-up each time. */
-    const { stdout } = await runWarmScript(script, [payload],
-      { timeout: op === 'snapshot' && !args.visualOnly ? 15000 : 30000, maxBuffer: 16 * 1024 * 1024, signal });
+    const stdout = await runScreenOperation(script, payload, signal, op === 'snapshot' && !args.visualOnly ? 15000 : 30000);
     return parseNativeFormResult(stdout);
   } catch (error) {
     if (signal.aborted && op === 'computer_act' && args.type === 'DRAG') {
@@ -149,18 +147,18 @@ export function browserFormSetup(goal: string, message = 'Connect the Sakhi brow
     asked: { question: message, choices: [], setup: { kind: 'browser-helper', goal } } };
 }
 
-export async function screenFormDriver(signal: AbortSignal, files: FormAttachment[] = [], nativeTarget?: { window: string; inputMode?: 'pointer' }, capture = false, targetMode: 'auto' | 'browser' = 'auto', allowEmpty = false): Promise<FormDriver> {
+export async function screenFormDriver(signal: AbortSignal, files: FormAttachment[] = [], nativeTarget?: { window: string; inputMode?: 'pointer' }, capture = false, targetMode: 'auto' | 'browser' = 'auto', allowEmpty = false, preferForegroundAccessibility = false): Promise<FormDriver> {
   // Preserve DOM/UIA even for vision-capable models. Pixels are the fallback.
   let visualOnly = false;
   let foregroundBrowser: string | undefined;
   // A connected browser helper may still remember a tab while the user is
   // working in a desktop app. Choose the actual foreground form first.
-  if (!nativeTarget && targetMode === 'auto' && process.platform === 'win32') {
+  if (!preferForegroundAccessibility && !nativeTarget && targetMode === 'auto' && process.platform === 'win32') {
     const target = await native('target', {}, signal);
     if (target.ok !== false && target.window && (visualOnly || !target.browser)) nativeTarget = { window: target.window };
     else if (target.ok !== false && target.browser) foregroundBrowser = target.window;
   }
-  if (!nativeTarget && !visualOnly && pageDriverAvailable()) {
+  if (!preferForegroundAccessibility && !nativeTarget && !visualOnly && pageDriverAvailable()) {
     try {
       const first = await pageAct('form_snapshot', {}, { signal });
       if (foregroundBrowser) {
@@ -213,7 +211,11 @@ export async function screenFormDriver(signal: AbortSignal, files: FormAttachmen
       if (process.platform !== 'win32' && !(error instanceof NoPageDriver)) throw error;
     }
   }
-  if (process.platform !== 'win32') throw new Error('No active browser control session is available. Direct native screen control currently supports Windows.');
+  if (process.platform === 'darwin' && targetMode === 'auto') {
+    const { macScreenForm } = await import('./macScreenForm.js');
+    return macScreenForm(capture);
+  }
+  if (process.platform !== 'win32') throw new Error('No active browser control session is available.');
   const reader = nativeSnapshotReader(nativeTarget?.window || foregroundBrowser, capture);
   const first = await reader.read(signal);
   if ((!first.ok || !(first.controls?.length || first.scrollTargets?.length || first.image)) && !allowEmpty) throw new Error('Sakhi could not capture or read the target window. Restore it from the taskbar and retry. Local OCR can read visible text without an image-capable model; protected or hidden windows cannot be read.');
@@ -226,6 +228,9 @@ export async function screenFormDriver(signal: AbortSignal, files: FormAttachmen
       if (initial) { const result = initial; initial = null; return probeState(result); }
       return probeState(await reader.read(s));
     },
+    ...(capture ? { async liveSnapshot(s: AbortSignal) {
+      return native('snapshot', { window: first.window, capture: true, visualOnly: reader.visualOnly, passive: true }, s);
+    } } : {}),
     async act(action, before, s) {
       const anchor = { url: before.url, documentId: before.documentId };
       const visual = before.controls.find(c => c.id === action.id) || before.scrollTargets?.find(c => c.id === action.id);

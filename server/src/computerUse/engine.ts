@@ -15,6 +15,7 @@ import type { ComputerAction, ScreenObservation } from './protocol.js';
 import type { ComputerPlan } from './provider.js';
 import { directAction, matchControl, targetVariants, textClick, type DirectRequest } from './directTarget.js';
 import { withLocalScreen } from './localScreen.js';
+import { watchWindowFrames } from './liveWindow.js';
 
 export interface ComputerUseOptions {
   mode?: 'form' | 'desktop'; driver?: FormDriver; provider?: ComputerUseProvider; maxSteps?: number;
@@ -45,11 +46,28 @@ export class ComputerUseEngine {
   }
   private async desktop(goal: string, ctx: ToolContext, options: ComputerUseOptions, session: ComputerUseSession): Promise<ComputerUseResult> {
     const provider = options.provider || new SelectedComputerProvider(ctx);
-    let base: FormDriver, vision = false;
-    try { base = options.driver || await whileOnScreen('reading', 'reading', () => screenFormDriver(ctx.signal, [], undefined, true, 'auto', true)); }
+    const macDirect = process.platform === 'darwin' && !!options.direct;
+    let semanticFirst = process.platform === 'win32' && !options.driver && !!options.direct
+      && options.direct.finishAfter !== false;
+    let base: FormDriver, vision = false, visualSource: FormDriver | undefined;
+    let pendingVisual: { snapshot: FormSnapshot; at: number } | undefined;
+    const visualDriver = (source: FormDriver) => withVisualControls({
+      ...source,
+      snapshot(signal) {
+        signal.throwIfAborted();
+        const frame = pendingVisual;
+        pendingVisual = undefined;
+        return frame && performance.now() - frame.at <= 650 ? Promise.resolve(frame.snapshot) : source.snapshot(signal);
+      },
+    }, ctx);
+    try {
+      base = options.driver || (macDirect ? (await import('../tools/macScreenForm.js')).macScreenForm()
+        : await whileOnScreen('reading', 'reading', () => screenFormDriver(ctx.signal, [], undefined, !semanticFirst, 'auto', true, semanticFirst)));
+    }
     catch (error) {
       ctx.signal.throwIfAborted();
-      if (options.driver) throw error;
+      if (options.driver || macDirect) throw error;
+      semanticFirst = false;
       session.recovery('Accessibility did not respond; retrying with local screen reading');
       base = await whileOnScreen('reading', 'reading', () => screenFormDriver(ctx.signal, [], undefined, true, 'auto', true));
     }
@@ -60,15 +78,23 @@ export class ComputerUseEngine {
     const max = Math.max(1, Math.min(80, options.maxSteps ?? 40));
     let directPending = !!options.direct, directId: string | undefined;
     const seenAt = new WeakMap<ComputerAction, string>();
-    let nextSnapshot: FormSnapshot | undefined;
+    let nextObservation: ScreenObservation | undefined;
     for (let step = 0; step < max; step++) {
       ctx.signal.throwIfAborted(); session.emit('computer_use.observing', 'OBSERVING', 'Reading the current screen');
       let gate: ScreenGate | undefined;
       try {
-        const snapshot = nextSnapshot || await whileOnScreen('reading', 'reading', () => driver.snapshot(ctx.signal));
-        nextSnapshot = undefined;
+        let observation = nextObservation || session.observe(await whileOnScreen('reading', 'reading', () => driver.snapshot(ctx.signal)));
+        nextObservation = undefined;
+        if (semanticFirst && options.direct && !matchControl(observation.snapshot, options.direct)) {
+          semanticFirst = false;
+          const window = !observation.snapshot.browser && observation.activeWindow;
+          driver = withLocalScreen(await whileOnScreen('reading', 'reading',
+            () => screenFormDriver(ctx.signal, [], window ? { window } : undefined, true, 'auto', true)));
+          observation = session.observe(await whileOnScreen('reading', 'reading', () => driver.snapshot(ctx.signal)));
+        }
+        const snapshot = observation.snapshot;
         ctx.signal.throwIfAborted();
-        const observation = session.observe(snapshot); if (vision) observation.grounding = 'VISION';
+        if (vision) observation.grounding = 'VISION';
         if (formSafety.securityChallenge(snapshot)) return this.ask('Complete the security challenge yourself, then ask me to continue.', evidence);
         let plan: ComputerPlan | undefined;
         if (directPending && options.direct) {
@@ -80,10 +106,25 @@ export class ComputerUseEngine {
             plan = { status: 'continue', action: found.action };
             directId = found.action.actionId;
             if (found.seen) seenAt.set(found.action, found.seen);
+          } else if (options.direct.kind === 'move' || macDirect) {
+            return this.ask('Name a single visible control in the active app.', evidence);
           }
         }
         if (!plan) session.emit('computer_use.thinking', 'PLANNING', 'Choosing the next action');
-        plan ??= await whileOnScreen('reading', 'reading', () => provider.nextAction(goal, observation, history, ctx.signal));
+        if (!plan) {
+          const sample = visualSource?.liveSnapshot;
+          const live = vision && snapshot.image && sample && !snapshot.controls.some(control => control.password)
+            ? watchWindowFrames(snapshot, sample, ctx.signal) : undefined;
+          let changed = false;
+          try {
+            plan = await whileOnScreen('reading', 'reading', () => provider.nextAction(goal, observation, history, ctx.signal));
+          } finally {
+            const update = await live?.stop();
+            changed = update?.changed ?? false;
+            pendingVisual = update?.fresh;
+          }
+          if (changed && plan.status !== 'need_input') throw new Error('The screen changed during planning. Inspect the latest view.');
+        }
         ctx.signal.throwIfAborted();
         if (plan.status === 'need_input') return this.ask(plan.message || 'Please clarify the target or missing information.', evidence);
         if (plan.status === 'need_vision') {
@@ -94,7 +135,9 @@ export class ComputerUseEngine {
             : (await selected.provider.listModels().catch(() => [])).find(m => m.id === selected.model)?.supportsVision);
           if (supportsImages !== true) return this.ask('Local screen reading could not locate this target. Describe a visible text label, or select a vision-capable model for this control.', evidence);
           if (options.driver) throw new Error('This observation source cannot supply an image.');
-          driver = withVisualControls(await screenFormDriver(ctx.signal, [], snapshot.window ? { window: snapshot.window } : undefined, true), ctx);
+          visualSource = process.platform === 'darwin' ? (await import('../tools/macScreenForm.js')).macScreenForm(true)
+            : await screenFormDriver(ctx.signal, [], snapshot.window ? { window: snapshot.window } : undefined, true);
+          driver = visualDriver(visualSource);
           vision = true; session.recovery('Reading pixels because semantic controls are incomplete'); continue;
         }
         if (plan.status === 'done') {
@@ -154,27 +197,47 @@ export class ComputerUseEngine {
         if (result.ok === false) throw new Error(result.error || 'The observed control rejected the action.');
         if ('nextWindow' in result && typeof result.nextWindow === 'string' && !options.driver) {
           const next = await screenFormDriver(ctx.signal, [], { window: result.nextWindow }, true, 'auto', true);
-          driver = vision ? withVisualControls(next, ctx) : withLocalScreen(next);
+          if (vision) visualSource = next;
+          driver = vision ? visualDriver(next) : withLocalScreen(next);
         }
         session.emit('computer_use.action_completed', 'VERIFYING', 'Input finished');
         session.emit('computer_use.verification_started', 'VERIFYING', 'Verifying the changed screen');
+        const finishDirect = action.actionId === directId && options.direct?.finishAfter !== false;
+        if (action.type === 'MOVE_MOUSE' && result.verified !== true) {
+          session.verification(false);
+          throw new UserRequired('Windows could not verify the pointer position. Move it yourself or ask again.');
+        }
+        const beforeControl = snapshot.controls.find(c => c.id === action.target?.id);
+        const readback = 'after' in result ? result.after : undefined;
+        const directReadback = beforeControl && readback && readback.id === beforeControl.id
+          && readback.label === beforeControl.label && readback.type === beforeControl.type
+          && (action.type === 'TYPE' && readback.value === action.value
+            || action.type === 'CLICK' && ['checkbox', 'radiobutton'].includes(beforeControl.type)
+              && typeof readback.checked === 'boolean' && readback.checked !== beforeControl.checked);
+        if (finishDirect && result.verified === true && (action.type === 'MOVE_MOUSE' || directReadback)) {
+          session.verification(true);
+          gate.finish(true, 'The operating system verified the result.');
+          const verb = action.type === 'MOVE_MOUSE' ? 'Moved the pointer to' : action.type === 'TYPE' ? 'Typed it into' : 'Clicked';
+          return { success: true, complete: true, evidence, reply: `${verb} "${action.target?.label}".` };
+        }
         const after: FormSnapshot = result.snapshotAfter || await whileOnScreen('reading', 'reading', () => driver.snapshot(ctx.signal));
-        ctx.signal.throwIfAborted(); session.observe(after);
+        const afterObservation = session.observe(after);
         const current = after.controls.find(c => c.id === action.target?.id);
         const verified = action.type === 'TYPE' || action.type === 'PASTE' ? !!current && current.value === action.value
           : ['CHECK', 'UNCHECK'].includes(action.type) ? !!current && current.checked === (action.type === 'CHECK')
           : action.type === 'SELECT' ? !!current && stateMatches({ action: 'select', id: current.id, value: action.value }, current)
-          : action.type === 'WAIT' || action.type === 'SCREENSHOT' ? true : action.type === 'COPY' ? result.verified === true
+          : ['WAIT', 'SCREENSHOT', 'MOVE_MOUSE'].includes(action.type) ? true : action.type === 'COPY' ? result.verified === true
           : ['FOCUS_WINDOW', 'SWITCH_WINDOW'].includes(action.type) ? after.window === action.target?.id
           : screenFingerprint(snapshot) !== screenFingerprint(after);
         session.verification(verified);
         gate.finish(verified, verified ? 'Sent, and its effect was seen on screen.' : 'Sent, but its effect could not be seen on screen.');
         history.push({ type: action.type, targetId: action.target?.id, verified });
+        if (!verified && finishDirect) return this.ask('I sent the input but could not verify its effect. Check the target before trying again.', evidence);
         if (!verified) throw new Error('The action could not be verified from the fresh observation.');
-        nextSnapshot = after;
+        nextObservation = afterObservation;
         recovery.progress();
         /* A named click or type that landed and was seen to land is the whole job. */
-        if (action.actionId === directId && options.direct?.finishAfter !== false) {
+        if (finishDirect) {
           const label = action.target?.label ? `"${action.target.label}"` : 'it';
           return { success: true, complete: true, evidence,
             reply: action.type === 'TYPE' ? `Typed it into ${label}.` : `Clicked ${label}.` };

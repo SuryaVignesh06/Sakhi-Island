@@ -14,6 +14,7 @@ public class SakhiFormWindow {
  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTDATA data; }
  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+ [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flags);
  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -33,7 +34,7 @@ public class SakhiFormWindow {
   if (!SetCursorPos(x,y)) throw new InvalidOperationException("Windows could not position the pointer.");
   for (int i=0; i<count; i++) {
    Send(new INPUT[] { new INPUT { data=new INPUTDATA { mouse=new MOUSEINPUT { dwFlags=right ? 8u : 2u } } }, new INPUT { data=new INPUTDATA { mouse=new MOUSEINPUT { dwFlags=right ? 16u : 4u } } } });
-   if (count>1) System.Threading.Thread.Sleep(70);
+   if (i+1<count) System.Threading.Thread.Sleep(70);
   }
  }
  public static void Drag(int x, int y, int endX, int endY) {
@@ -441,8 +442,10 @@ function Window-Rect {
 }
 function Capture-Window {
  Add-Type -AssemblyName System.Drawing
- [SakhiFormWindow]::Activate($h)
- Start-Sleep -Milliseconds 80
+ if (-not $p.passive -and -not [SakhiFormWindow]::IsTargetForeground($h)) {
+  [SakhiFormWindow]::Activate($h)
+  Start-Sleep -Milliseconds 80
+ }
  if (-not [SakhiFormWindow]::IsTargetForeground($h)) { throw 'The target application must be in front to capture its form.' }
  $rect = Window-Rect
  for ($retry = 0; -not (Valid-Rect $rect) -and $retry -lt 5; $retry++) {
@@ -511,7 +514,10 @@ try {
   $targetName = [Diagnostics.Process]::GetProcessById($targetPid).ProcessName
   Send-Result @{ ok = $true; window = $h.ToInt64().ToString(); browser = $targetName -in @('chrome','msedge','brave','opera','firefox') }
  }
- if ($p.capture -or $p.op -in @('act','scroll','visual_act','computer_act')) { [SakhiFormWindow]::Activate($h) }
+ if ($p.passive -and (-not [SakhiFormWindow]::IsTargetForeground($h))) {
+  Send-Result @{ ok = $false; error = 'The target window is no longer active.' }
+ }
+ if (-not $p.passive -and ($p.capture -or $p.op -in @('act','scroll','visual_act','computer_act'))) { [SakhiFormWindow]::Activate($h) }
  if ($p.op -eq 'snapshot' -and $p.visualOnly) {
   # A hung UIA provider cannot block the fallback screenshot as well.
   [uint32]$visualPid = 0; [void][SakhiFormWindow]::GetWindowThreadProcessId($h, [ref]$visualPid)
@@ -586,7 +592,12 @@ try {
     $end = New-Object SakhiFormWindow+POINT; $end.x = [int]$p.destination.x; $end.y = [int]$p.destination.y
     if (-not $p.destination -or $end.x -lt $viewport.Left -or $end.y -lt $viewport.Top -or $end.x -ge $viewport.Right -or $end.y -ge $viewport.Bottom -or -not [SakhiFormWindow]::IsTargetPoint($end, $h)) { Send-Result @{ ok = $false; error = 'The drag destination is outside the window or covered.' } }
     [SakhiFormWindow]::Drag($point.x,$point.y,$end.x,$end.y)
-   } elseif ($p.type -eq 'MOVE_MOUSE') { [void][SakhiFormWindow]::SetCursorPos($point.x,$point.y) }
+   } elseif ($p.type -eq 'MOVE_MOUSE') {
+    if (-not [SakhiFormWindow]::SetCursorPos($point.x,$point.y)) { Send-Result @{ ok = $false; error = 'Windows could not position the pointer.' } }
+    $actual = New-Object SakhiFormWindow+POINT
+    $verified = [SakhiFormWindow]::GetCursorPos([ref]$actual) -and $actual.x -eq $point.x -and $actual.y -eq $point.y
+    Send-Result @{ ok = $true; verified = $verified }
+   }
    else { [SakhiFormWindow]::Pointer($point.x,$point.y,($p.type -eq 'RIGHT_CLICK'),$(if ($p.type -eq 'DOUBLE_CLICK') { 2 } else { 1 })) }
   } else { Send-Result @{ ok = $false; error = 'Unsupported computer gesture in this application.' } }
   Start-Sleep -Milliseconds 100
@@ -807,21 +818,34 @@ try {
   else { Click-Control $matches[0] $true }
   }
  } elseif ($p.action -eq 'click') {
-  if ($before.type -notin @('button','hyperlink','list','listitem','combobox','edit','document','tabitem','menuitem','treeitem','dataitem','splitbutton')) { Send-Result @{ ok = $false; error = 'not_clickable' } }
+  if ($before.type -notin @('button','hyperlink','list','listitem','combobox','edit','document','tabitem','menuitem','treeitem','dataitem','splitbutton','checkbox','radiobutton')) { Send-Result @{ ok = $false; error = 'not_clickable' } }
   if ($pointerInput) { Click-Control $el }
+  elseif ($before.type -eq 'checkbox' -and $el.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle() }
   elseif ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
   elseif ($el.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $pattern.Select() }
   elseif ($el.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $pattern.Expand() }
   else { Click-Control $el }
  } else { Send-Result @{ ok = $false; error = 'unsupported_action' } }
- Start-Sleep -Milliseconds 100
- $after = try { Control-Data $el } catch { $null }
+ $after = $null
+ if ($p.action -eq 'fill' -or ($p.action -eq 'click' -and $before.type -in @('checkbox','radiobutton'))) {
+  $after = try { Control-Data $el } catch { $null }
+ }
+ $immediate = $after -and (
+  ($p.action -eq 'fill' -and $after.value -ceq [string]$p.value) -or
+  ($p.action -eq 'click' -and $null -ne $after.checked -and $after.checked -ne $before.checked))
+ if (-not $immediate) {
+  Start-Sleep -Milliseconds 100
+  $after = try { Control-Data $el } catch { $null }
+ }
  $verified = $false
  if ($p.action -eq 'fill') {
   if ($before.type -in @('slider','spinner')) { $verified = $after -and [double]::Parse($after.value, [Globalization.CultureInfo]::InvariantCulture) -eq $number }
   else { $verified = $after -and $after.value -ceq [string]$p.value }
  }
  if ($p.action -eq 'check') { $verified = $after -and $after.checked -eq [bool]$p.checked }
+ if ($p.action -eq 'click' -and $before.type -in @('checkbox','radiobutton')) {
+  $verified = $after -and $null -ne $after.checked -and $after.checked -ne $before.checked
+ }
  if ($p.action -eq 'select') {
   if ($before.type -eq 'list') {
    $actual = @($after.options | Where-Object { $_.selected } | ForEach-Object { $_.label })
