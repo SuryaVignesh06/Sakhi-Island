@@ -8,7 +8,11 @@ on:
         type: boolean
         default: false
       require_trusted_installers:
-        description: Require valid Windows signatures and a stapled Mac notarization
+        description: Require trusted signatures for the Windows or Mac platforms being built
+        type: boolean
+        default: false
+      windows_only:
+        description: Build and test only the Windows EXE and MSI
         type: boolean
         default: false
 
@@ -21,28 +25,13 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.platform }} ${{ matrix.arch }}
+    name: ${{ matrix.platform }} ${{ matrix.platform == 'macos' && 'arm64' || 'x64' }}
     timeout-minutes: 45
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON('{"windows":"windows-2025","macos":"macos-15","linux":"ubuntu-24.04"}')[matrix.platform] }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: windows
-            arch: x64
-            runner: windows-2025
-            target: win
-            executable: release/win-unpacked/Sakhi.exe
-          - platform: macos
-            arch: arm64
-            runner: macos-15
-            target: mac
-            executable: release/mac-arm64/Sakhi.app/Contents/MacOS/Sakhi
-          - platform: linux
-            arch: x64
-            runner: ubuntu-24.04
-            target: linux
-            executable: release/linux-unpacked/sakhi-desktop
+        platform: ${{ fromJSON(inputs.windows_only && '["windows"]' || '["windows","macos","linux"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -110,21 +99,23 @@ jobs:
           AZURE_TENANT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          PACK_TARGET: ${{ fromJSON('{"windows":"win","macos":"mac","linux":"linux"}')[matrix.platform] }}
         run: |
           set -euo pipefail
-          signing_args=()
+          set --
           if [[ "$RUNNER_OS" == Windows && -n "$WIN_SIGNING_ENDPOINT" ]]; then
             for name in WIN_SIGNING_ACCOUNT WIN_SIGNING_PROFILE WIN_SIGNING_PUBLISHER AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do
               [[ -n "${!name}" ]] || { echo "::error::Missing Trusted Signing configuration: $name"; exit 1; }
             done
             unset CSC_LINK CSC_KEY_PASSWORD
-            signing_args+=("-c.win.azureSignOptions.endpoint=$WIN_SIGNING_ENDPOINT")
-            signing_args+=("-c.win.azureSignOptions.codeSigningAccountName=$WIN_SIGNING_ACCOUNT")
-            signing_args+=("-c.win.azureSignOptions.certificateProfileName=$WIN_SIGNING_PROFILE")
-            signing_args+=("-c.win.azureSignOptions.publisherName=$WIN_SIGNING_PUBLISHER")
+            set -- "$@" \
+              "-c.win.azureSignOptions.endpoint=$WIN_SIGNING_ENDPOINT" \
+              "-c.win.azureSignOptions.codeSigningAccountName=$WIN_SIGNING_ACCOUNT" \
+              "-c.win.azureSignOptions.certificateProfileName=$WIN_SIGNING_PROFILE" \
+              "-c.win.azureSignOptions.publisherName=$WIN_SIGNING_PUBLISHER"
           fi
           if [[ "$REQUIRE_TRUST" == true && "$RUNNER_OS" != Linux ]]; then
-            signing_args+=("-c.forceCodeSigning=true")
+            set -- "$@" "-c.forceCodeSigning=true"
             if [[ "$RUNNER_OS" == Windows && -z "$WIN_SIGNING_ENDPOINT" && -z "${CSC_LINK:-}" ]]; then
               echo '::error::Configure Windows Trusted Signing or WIN_CSC_LINK before building a trusted release.'
               exit 1
@@ -137,7 +128,7 @@ jobs:
           for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
             if [[ -z "${!name:-}" ]]; then unset "$name"; fi
           done
-          npm run pack:${{ matrix.target }} -- "${signing_args[@]}"
+          npm run "pack:$PACK_TARGET" -- "$@"
       - name: Verify Windows Authenticode
         if: runner.os == 'Windows'
         env:
@@ -171,10 +162,26 @@ jobs:
             echo 'Candidate package lacks verified Apple Developer ID signing or notarization.' >> "$GITHUB_STEP_SUMMARY"
             [[ "$REQUIRE_TRUST" != true ]] || exit 1
           fi
-      - name: Smoke-test packaged desktop and authenticated backend
-        if: runner.os != 'Linux'
+      - name: Install and smoke-test the Windows EXE
+        if: runner.os == 'Windows'
         timeout-minutes: 5
-        run: node scripts/smoke-release.mjs "${{ matrix.executable }}"
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $installer = (Resolve-Path -LiteralPath "release/Sakhi-$version-windows-x64.exe").Path
+          $installDir = Join-Path $env:RUNNER_TEMP 'Sakhi installer smoke'
+          $setup = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$installDir") -PassThru -Wait -WindowStyle Hidden
+          if ($setup.ExitCode -ne 0) { throw "Sakhi setup exited with code $($setup.ExitCode)" }
+          $installedApp = (Resolve-Path -LiteralPath (Join-Path $installDir 'Sakhi.exe')).Path
+          if ((Get-FileHash -LiteralPath $installedApp).Hash -ne (Get-FileHash -LiteralPath 'release/win-unpacked/Sakhi.exe').Hash) {
+            throw 'The installed Sakhi executable differs from the packaged executable.'
+          }
+          node scripts/smoke-release.mjs $installedApp
+          exit $LASTEXITCODE
+      - name: Smoke-test packaged desktop and authenticated backend on macOS
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: node scripts/smoke-release.mjs "release/mac-arm64/Sakhi.app/Contents/MacOS/Sakhi"
       - name: Smoke-test packaged desktop under X11
         if: runner.os == 'Linux'
         timeout-minutes: 5
@@ -184,7 +191,7 @@ jobs:
             manager=$!
             trap "kill $manager 2>/dev/null || true" EXIT
             node scripts/smoke-release.mjs "$1"
-          ' smoke "${{ matrix.executable }}"
+          ' smoke release/linux-unpacked/sakhi-desktop
       - name: Verify Windows Island lifecycle and screen reading
         if: runner.os == 'Windows'
         env:
@@ -196,7 +203,7 @@ jobs:
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         with:
-          name: installers-${{ matrix.platform }}-${{ matrix.arch }}
+          name: installers-${{ matrix.platform }}-${{ matrix.platform == 'macos' && 'arm64' || 'x64' }}
           if-no-files-found: error
           compression-level: 0
           path: |
@@ -217,12 +224,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: installers-*
+          pattern: ${{ inputs.windows_only && 'installers-windows-x64' || 'installers-*' }}
           path: installers
           merge-multiple: true
       - name: Verify deliverables and create draft
         env:
           GH_TOKEN: ${{ github.token }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
         run: |
           set -euo pipefail
           latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
@@ -242,7 +250,13 @@ jobs:
           fi
           cd installers
           install_files=()
-          for target in windows-x64.exe windows-x64.msi macos-arm64.dmg macos-arm64.zip linux-x64.AppImage linux-x64.deb; do
+          targets=(windows-x64.exe windows-x64.msi)
+          if [[ "$WINDOWS_ONLY" != true ]]; then
+            targets+=(macos-arm64.dmg macos-arm64.zip linux-x64.AppImage linux-x64.deb)
+          else
+            printf '\nPackages in this draft are for Windows x64.\n' >> "$notes"
+          fi
+          for target in "${targets[@]}"; do
             file="Sakhi-$version-$target"
             test -f "$file" || { echo "Missing: $file" >&2; exit 1; }
             install_files+=("$file")

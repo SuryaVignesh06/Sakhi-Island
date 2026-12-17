@@ -4,6 +4,8 @@ The Sakhi website opens the branded setup guide before requesting the installer.
 
 The release workflow now reports the actual Windows Authenticode signatures and the Mac Developer ID and notarization status. The trusted-installer build option requires valid timestamped signatures for Windows and passes the signed Mac app through Gatekeeper and stapled notarization checks before drafting a release.
 
+For a Windows release, select `windows_only` and `require_trusted_installers` in Desktop release. That run uses Windows publisher credentials and tests the app installed by the guided EXE. An Apple Developer ID is needed for a trusted macOS release.
+
 ## Downloads
 
 - Windows x64 offers a guided EXE and an MSI.
