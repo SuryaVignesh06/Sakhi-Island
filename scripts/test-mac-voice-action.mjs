@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { execFile } from 'node:child_process';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -52,21 +51,23 @@ console.log('Prepared offline speech and generated test audio.');
 const server = await createServer({ mode: 'browser-preview', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
 await server.listen();
 let browser;
-let host;
+let fixturePid;
 try {
   browser = await chromium.launch();
   const page = await browser.newPage();
-  host = spawn(fixturePath, [], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(([code]) => {
-    throw new Error(`The native test app exited with code ${code}.`);
-  }), delay(10000, undefined, { ref: false }).then(() => {
-    throw new Error('The native test window did not open.');
-  })]);
+  const readiness = path.join(directory, 'fixture-pid');
+  await run('/usr/bin/open', ['-n', '-a', fixturePath, '--args', readiness]);
+  for (let attempt = 0; attempt < 30 && !fixturePid; attempt++) {
+    const value = await readFile(readiness, 'utf8').catch(() => '');
+    if (/^[1-9][0-9]+$/.test(value)) fixturePid = value;
+    else await delay(250);
+  }
+  assert.ok(fixturePid, 'The bundled Mac test app did not report its PID.');
   console.log('Native test window opened.');
   const snapshot = async () => {
     const result = await form.snapshot(AbortSignal.timeout(8000));
+    assert.equal(result.window, fixturePid, 'The desktop target must be the test app.');
     assert.equal(result.title, title);
-    assert.equal(result.window, String(host.pid));
     return result;
   };
   for (let attempt = 0;; attempt++) {
@@ -77,7 +78,7 @@ try {
     }
   }
   const visual = await macScreenForm(true).snapshot(AbortSignal.timeout(10000));
-  assert.equal(visual.window, String(host.pid));
+  assert.equal(visual.window, fixturePid);
   console.log(`Test window screen frame ${visual.image ? 'available' : 'unavailable'}`);
   await page.exposeFunction('decodeVoiceFixture', pcm => transcribe(Float32Array.from(pcm), engine));
   await page.exposeFunction('runVoiceFixture', async (test, text) => {
@@ -127,7 +128,9 @@ try {
   console.error(error);
   process.exitCode = 1;
 } finally {
-  host?.kill();
+  if (fixturePid) {
+    try { process.kill(Number(fixturePid), 'SIGTERM'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
   await Promise.race([browser?.close(), delay(1000)]);
   await Promise.race([server.close(), delay(1000)]);
 }

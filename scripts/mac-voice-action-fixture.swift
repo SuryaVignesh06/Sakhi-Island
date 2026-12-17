@@ -18,7 +18,10 @@ final class Fixture: NSObject, NSApplicationDelegate {
         window.contentView?.addSubview(entry)
         window.makeKeyAndOrderFront(nil)
         if #available(macOS 14, *) { NSApp.activate() }
-        FileHandle.standardOutput.write(Data("READY\n".utf8))
+        if CommandLine.arguments.count == 2 {
+            let path = URL(fileURLWithPath: CommandLine.arguments[1])
+            try? String(ProcessInfo.processInfo.processIdentifier).write(to: path, atomically: true, encoding: .utf8)
+        }
     }
 }
 
