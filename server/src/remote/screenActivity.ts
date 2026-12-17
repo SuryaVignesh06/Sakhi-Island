@@ -18,7 +18,8 @@ import type { Request, Response } from 'express';
 export type ScreenMode = 'reading' | 'acting' | 'pointing' | 'idle';
 /** A spot on the primary screen, normalised 0..1, with what is there. */
 export interface ScreenSpot { x: number; y: number; w: number; h: number; label: string }
-export interface ScreenActivity { mode: ScreenMode; label?: string; at: number; spot?: ScreenSpot }
+export interface ActionPointer { x: number; y: number; units: 'physical' | 'dip'; kind: 'click' | 'type' | 'move'; id: string }
+export interface ScreenActivity { mode: ScreenMode; label?: string; at: number; spot?: ScreenSpot; pointer?: ActionPointer }
 
 const bus = new EventEmitter();
 bus.setMaxListeners(50);
@@ -77,6 +78,11 @@ export async function whileOnScreen<T>(mode: Exclude<ScreenMode, 'idle' | 'point
 
 export function currentScreenActivity(): ScreenActivity {
   return current;
+}
+
+export function showActionPointer(pointer: ActionPointer): void {
+  if (current.mode !== 'acting' || !Number.isFinite(pointer.x) || !Number.isFinite(pointer.y)) return;
+  bus.emit('activity', { ...current, pointer, at: Date.now() });
 }
 
 /** SSE stream of activity changes. Loopback only — it is for the desktop shell. */

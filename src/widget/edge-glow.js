@@ -196,6 +196,10 @@ export function mountGeminiEdgeGlow(previewRoot) {
       <path class="eg-outline-core" id="eg-sakhi-core" fill="none" stroke="url(#eg-outline-grad)" />
     </svg>
     <canvas class="eg-draw-canvas" id="eg-draw-canvas"></canvas>
+    <div class="eg-agent-pointer" aria-hidden="true" hidden>
+      <span class="eg-agent-pointer-ring"></span>
+      <span class="eg-agent-pointer-tip"></span>
+    </div>
     <svg class="eg-pencil-cursor" id="eg-pencil-cursor" aria-hidden="true" viewBox="0 0 24 24" fill="none">
       <path d="M12 5v14M5 12h14" stroke="#171717" stroke-width="4" stroke-linecap="round" />
       <path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2" stroke-linecap="round" />
@@ -212,6 +216,10 @@ export function mountGeminiEdgeGlow(previewRoot) {
   const sakhiCore = wrap.querySelector('#eg-sakhi-core');
   const drawCanvas = wrap.querySelector('#eg-draw-canvas');
   const pencilCursor = wrap.querySelector('#eg-pencil-cursor');
+  const agentPointer = wrap.querySelector('.eg-agent-pointer');
+  let pointerId;
+  let pointerAnimation;
+  let pointerHide;
   const dCtx = drawCanvas.getContext('2d');
 
   let state = { mode: 'idle', intensity: 'normal', drawMode: false, keepCircle: false, originX: 0.5, originY: 0, sakhiRect: null };
@@ -250,6 +258,8 @@ export function mountGeminiEdgeGlow(previewRoot) {
 
   function tickGradient(ts) {
     const isMotionOff = Boolean(reducedMotion?.matches || document.documentElement.dataset.reduceMotion === 'true');
+
+
     const active = wrap.classList.contains('is-active');
     if (!active || isMotionOff) {
       animRaf = 0;
@@ -445,6 +455,29 @@ export function mountGeminiEdgeGlow(previewRoot) {
     const modeKey = isDraw ? 'draw' : (state.mode || 'reading');
     const isSubtle = state.intensity === 'subtle';
     const isMotionOff = Boolean(reducedMotion?.matches || document.documentElement.dataset.reduceMotion === 'true');
+
+    if (isDraw || state.mode === 'idle') {
+      clearTimeout(pointerHide);
+      pointerAnimation?.cancel();
+      agentPointer.hidden = true;
+      pointerId = undefined;
+    } else if (next.pointer && next.pointer.id !== pointerId &&
+        Number.isFinite(next.pointer.x) && Number.isFinite(next.pointer.y)) {
+      const { id, kind, x, y } = next.pointer;
+      pointerId = id;
+      clearTimeout(pointerHide);
+      pointerAnimation?.cancel();
+      agentPointer.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      agentPointer.dataset.kind = kind;
+      agentPointer.hidden = false;
+      pointerAnimation = agentPointer.firstElementChild.animate(
+        isMotionOff
+          ? [{ opacity: 1 }, { opacity: 0 }]
+          : [{ opacity: 1, transform: 'scale(.65)' }, { opacity: .8, transform: 'scale(1)', offset: .3 }, { opacity: 0, transform: 'scale(1.55)' }],
+        { duration: 440, easing: 'cubic-bezier(.2,.7,.25,1)', fill: 'forwards' },
+      );
+      pointerHide = setTimeout(() => { agentPointer.hidden = true; }, 440);
+    }
 
     wrap.dataset.auroraMode = modeKey;
     wrap.classList.toggle('is-active', active);

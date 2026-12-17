@@ -7,7 +7,7 @@ import { validateComputerAction, UserRequired } from './policy.js';
 import { authorizeScreenStep, describeComputerAction, sameTarget, type ScreenGate } from './authorize.js';
 import { LoopDetector, RecoveryEngine, screenFingerprint } from './recovery.js';
 import { imageToScreen } from './coordinates.js';
-import { whileOnScreen } from '../remote/screenActivity.js';
+import { showActionPointer, whileOnScreen } from '../remote/screenActivity.js';
 import { FormFillingEngine } from './forms.js';
 import { withVisualControls } from '../tools/visualForm.js';
 import type { FormSnapshot } from '../tools/screenTask.js';
@@ -192,7 +192,18 @@ export class ComputerUseEngine {
           }
         }
         loops.check({ ...action, actionId: undefined }, snapshot); session.started(action);
-        const result = await whileOnScreen('acting', action.type === 'TYPE' ? 'typing' : 'working', () => executor().execute(action, observation, gate!.approved));
+        const result = await whileOnScreen('acting', action.type === 'TYPE' ? 'typing' : 'working', () => {
+          if (observation.activeWindow && ['CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'TYPE', 'MOVE_MOUSE'].includes(action.type)) {
+            const bounds = snapshot.controls.find(control => control.id === action.target?.id)?.bounds;
+            const x = bounds ? bounds.x + bounds.w / 2 : action.target?.x;
+            const y = bounds ? bounds.y + bounds.h / 2 : action.target?.y;
+            if (typeof x === 'number' && typeof y === 'number') showActionPointer({
+              x, y, units: process.platform === 'win32' ? 'physical' : 'dip', id: action.actionId,
+              kind: action.type === 'TYPE' ? 'type' : action.type === 'MOVE_MOUSE' ? 'move' : 'click',
+            });
+          }
+          return executor().execute(action, observation, gate!.approved);
+        });
         ctx.signal.throwIfAborted();
         if (result.ok === false) throw new Error(result.error || 'The observed control rejected the action.');
         if ('nextWindow' in result && typeof result.nextWindow === 'string' && !options.driver) {

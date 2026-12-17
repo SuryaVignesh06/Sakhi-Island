@@ -56,3 +56,9 @@ When visual planning is active, Sakhi samples the target window every 500 ms and
 Named controls still use live accessibility and direct native verification. Both Windows checkbox clicks and literal typing can now return as soon as the application exposes the expected state. The existing fallback wait still covers delayed controls.
 
 The Windows test form verified a changed pixel frame and accessibility state, then stopped the sampler. On the same synthetic speech and local Parakeet benchmark used above, warmed click verification took 2.12 seconds and typing took 2.29 seconds from the last voiced frame. The first click in that run took 6.34 seconds. The build and 111 targeted backend tests passed.
+
+### Pointer feedback and macOS release verification
+
+The existing click-through ScreenGlow window displays a violet target marker for clicks and a slim marker for text entry. It uses the target's display, fades under reduced motion and starts alongside dispatch. Named commands still use the native accessibility result to verify completion. Pointer feedback does not move or replace the user's cursor.
+
+The [Apple Silicon CI run](https://github.com/SuryaVignesh06/Sakhi-Island/actions/runs/50001544764) verified a checkbox click at 2.31 seconds and text entry at 0.82 seconds from the last voiced frame. The hosted runner returned no window pixels. On a signed-in Apple Silicon desktop with Accessibility and Screen Recording granted, run the same fixture with `node --import tsx scripts/test-mac-voice-action.mjs /path/to/VoiceAutomationFixture.app --require-live-screen`. The strict check requires a frame from the exact fixture process and a changed frame after each verified action. The GitHub workflow contains the fixture bundle build and pinned model setup.

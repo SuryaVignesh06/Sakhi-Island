@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 
 const run = promisify(execFile);
 const fixturePath = process.argv[2];
+const requireLiveScreen = process.argv.includes('--require-live-screen');
 assert.ok(process.platform === 'darwin' && process.arch === 'arm64' && fixturePath);
 const directory = await mkdtemp(path.join(tmpdir(), 'sakhi-mac-voice-action-'));
 process.env.SAKHI_DATA_DIR = directory;
@@ -94,6 +95,8 @@ try {
   const visual = await macScreenForm(true).snapshot(AbortSignal.timeout(10000));
   assert.equal(visual.window, fixturePid);
   console.log(`Test window screen frame ${visual.image ? 'available' : 'unavailable'}`);
+  if (requireLiveScreen) assert.ok(visual.image?.data,
+    'Grant Screen Recording to the helper or its responsible app, relaunch it, and run the check again.');
   await page.exposeFunction('decodeVoiceFixture', async pcm => {
     const result = await transcribe(Float32Array.from(pcm), engine);
     assert.equal(result.engine, engine);
@@ -112,6 +115,8 @@ try {
   });
   await page.goto(`${server.resolvedUrls.local[0]}widget.html`);
   for (const test of fixtures) {
+    const beforeFrame = requireLiveScreen ? (await macScreenForm(true).snapshot(AbortSignal.timeout(10000))).image : undefined;
+    if (requireLiveScreen) assert.ok(beforeFrame?.data);
     const result = await page.evaluate(async ({ pcm, action }) => {
       const { WakeWordEngine, finishCommandDecode } = await import('/src/widget/wake-word.js');
       const decode = samples => window.decodeVoiceFixture(Array.from(samples));
@@ -140,6 +145,12 @@ try {
     const actual = (await snapshot()).controls.find(control => control.label === test.label);
     if (test.action === 'screen_click') assert.equal(actual?.checked, true);
     else assert.match(actual?.value, /^hello world[.!]?$/i);
+    if (requireLiveScreen) {
+      const changed = await macScreenForm(true).snapshot(AbortSignal.timeout(10000));
+      assert.equal(changed.window, fixturePid);
+      assert.ok(changed.image?.data);
+      assert.notEqual(changed.image.data, beforeFrame.data, 'The verified action must also change the live window frame');
+    }
     console.log(JSON.stringify({ platform: 'macos-arm64', action: test.action, ...result }));
   }
 } catch (error) {

@@ -30,6 +30,43 @@ html[data-sakhi-edge-glow] #app {
   opacity: 1;
 }
 
+.eg-agent-pointer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.eg-agent-pointer-ring {
+  position: absolute;
+  inset: -12px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #14141c, 0 0 10px #9f89ff;
+}
+
+.eg-agent-pointer-tip {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  background: #c5b5ff;
+  border: 1px solid #fff;
+  border-radius: 2px 7px 7px 7px;
+  box-shadow: 0 0 0 1px #14141c;
+}
+
+.eg-agent-pointer[data-kind='type'] .eg-agent-pointer-tip {
+  width: 4px;
+  height: 13px;
+  border-radius: 2px;
+}
+
 .eg-outline-svg {
   position: absolute;
   inset: 0;

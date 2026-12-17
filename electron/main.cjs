@@ -4895,6 +4895,7 @@ let glowHideTimer = null;
 let glowRetry = null;
 let edgeGlowEnabled = true;
 let glowState = { mode: 'idle', intensity: 'normal' };
+let automationPointerDisplay;
 let circleRecipient;
 let glowReady = false;
 let circleSelectionTimer;
@@ -5104,6 +5105,10 @@ function applyGlow() {
     return;
   }
   const isDraw = Boolean(glowState.drawMode);
+  if (automationPointerDisplay && !isDraw) {
+    const { bounds } = automationPointerDisplay;
+    if (JSON.stringify(w.getBounds()) !== JSON.stringify(bounds)) w.setBounds(bounds);
+  }
   const keepCircle = Boolean(glowState.keepCircle);
   const on = isDraw || Boolean(edgeGlowEnabled && (glowState.mode !== 'idle' || keepCircle));
   if (!glowReady) return;
@@ -5148,6 +5153,15 @@ function onScreenActivity(a) {
   if (glowState.drawMode && typeof a?.drawMode !== 'boolean' && !a?.clearCircle) return;
   noteAgentActivity(a && a.mode);
   const nextDraw = typeof a?.drawMode === 'boolean' ? a.drawMode : Boolean(glowState?.drawMode && a?.keepDraw);
+  let pointer;
+  if (nextDraw || a?.mode === 'idle') automationPointerDisplay = undefined;
+  if (!nextDraw && a?.mode === 'acting' && Number.isFinite(a.pointer?.x) && Number.isFinite(a.pointer?.y)) {
+    const point = { x: Math.round(a.pointer.x), y: Math.round(a.pointer.y) };
+    const dip = a.pointer.units === 'physical' && process.platform === 'win32' ? screen.screenToDipPoint(point) : point;
+    automationPointerDisplay = screen.getDisplayNearestPoint(dip);
+    const { bounds } = automationPointerDisplay;
+    pointer = { id: a.pointer.id, kind: a.pointer.kind, x: dip.x - bounds.x, y: dip.y - bounds.y };
+  }
   if (nextDraw && !glowState.drawMode) {
     if (recording?.inkWindow) {
       closeRecordingInk(recording);
@@ -5161,7 +5175,7 @@ function onScreenActivity(a) {
   const nextKeepCircle = a?.clearCircle ? false
     : (typeof a?.keepCircle === 'boolean' ? a.keepCircle : Boolean(glowState?.keepCircle));
   glowState = a && a.mode
-    ? { ...a, drawMode: nextDraw, keepCircle: nextKeepCircle }
+    ? { ...a, pointer, drawMode: nextDraw, keepCircle: nextKeepCircle }
     : { mode: (nextDraw || nextKeepCircle) ? 'reading' : 'idle', drawMode: nextDraw, keepCircle: nextKeepCircle, clearCircle: Boolean(a?.clearCircle) };
   if (glowState.mode === 'reading' && glowState.label === 'form-reading') standDownForScreen();
   hideFromCapture(glowState.mode === 'reading');
